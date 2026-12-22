@@ -35,9 +35,13 @@ export function x402Request(headers: Headers): X402Request | null {
   return config && { config, signature: headers.get("payment-signature") };
 }
 
-/** A keyless caller has nothing else to be limited by. Runs before any lookup or verification. */
+/**
+ * A keyless caller has nothing else to be limited by. Runs before any lookup or verification.
+ * The IP is whatever the caller claims, so these buckets need a prefix of their own: sharing
+ * one with the payers' would let anybody use up a payer's allowance by claiming its address.
+ */
 export function x402IpLimit(req: NextRequest) {
-  return checkRateLimit(req, { key: "x402", windowMs: 60_000, max: 60 });
+  return checkRateLimit(req, { key: "x402-ip", windowMs: 60_000, max: 60 });
 }
 
 const PAYER_LIMIT_PER_MINUTE = 60;
@@ -208,7 +212,7 @@ export async function takePayment(
 
     // Only a verified address is an identity; before that it is whatever the caller typed.
     const limit = await checkRateLimit(req, {
-      key: `x402:${payer}`,
+      key: `x402-payer:${payer}`,
       windowMs: 60_000,
       max: PAYER_LIMIT_PER_MINUTE,
       perIp: false,

@@ -393,12 +393,12 @@ describe.each(routes)("$name", ({ call, resource }) => {
   it("limits by IP before anything else, and by payer once the payer is proven", async () => {
     const header = await sign();
     stubs.limit.mockReset().mockImplementation(async (_req, { key }: { key: string }) =>
-      key === "x402" ? { ok: true } : { ok: false, retryAfterMs: 5_000 }
+      key === "x402-ip" ? { ok: true } : { ok: false, retryAfterMs: 5_000 }
     );
     expect((await call({ "payment-signature": header })).status).toBe(429);
     expect(stubs.limit.mock.calls.map(([, config]) => [config.key, config.perIp])).toEqual([
-      ["x402", undefined],
-      [`x402:${buyer.address.toLowerCase()}`, false],
+      ["x402-ip", undefined],
+      [`x402-payer:${buyer.address.toLowerCase()}`, false],
     ]);
     expect(facilitator.current.calls.verify).toBe(1);
     expect(db.payments).toEqual([]);
