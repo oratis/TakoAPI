@@ -92,6 +92,7 @@ export type SettleMode =
   | "pending" // sent, no confirmation: HTTP 500 with a transaction, as CDP answers it
   | "refused" // the wallet was emptied between verify and settle
   | "reverted"
+  | "resent" // lost track of what it sent and sent another, which reverts: the nonce is spent
   | "hang" // no answer at all
   | "lands-then-hangs"; // the worst case: paid, and nobody told us
 
@@ -133,6 +134,8 @@ export class MockFacilitator {
         return failed("insufficient_funds", 400);
       case "reverted":
         return failed("settle_exact_failed_onchain", 400, tx);
+      case "resent":
+        return failed("invalid_exact_evm_transaction_failed", 400, generatePrivateKey());
       case "hang":
         return new Promise(() => {});
       case "lands-then-hangs":
