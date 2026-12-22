@@ -330,6 +330,7 @@ describe("fetchAgentCard — normalization", () => {
       cardUrl: "https://example.com/card.json",
       streaming: true,
       pushNotify: false,
+      chargesX402: false,
       securitySchemes: { bearer: { type: "http", scheme: "bearer" } },
       skills: [
         {
@@ -353,6 +354,28 @@ describe("fetchAgentCard — normalization", () => {
     expect(card.pushNotify).toBe(false);
     expect(card.securitySchemes).toBeNull();
     expect(card.skills).toEqual([]);
+  });
+
+  it.each([
+    ["the v0.1 URI", [{ uri: "https://github.com/google-a2a/a2a-x402/v0.1" }], true],
+    [
+      "the v0.2 URI, among others",
+      [
+        { uri: "https://example.com/ext/v1" },
+        { uri: "https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.2", required: true },
+      ],
+      true,
+    ],
+    ["a URI that only mentions it", [{ uri: "https://example.com/?like=https://github.com/x/a2a-x402" }], false],
+    ["a different repository", [{ uri: "https://github.com/x/a2a-x402-demo" }], false],
+    // The card stays valid: a field nobody read before must not delist an agent.
+    ["entries of the wrong shape", [null, "a2a-x402", { uri: 7 }], false],
+    ["no list at all", "a2a-x402", false],
+  ])("detects an agent that charges with x402: %s", async (_what, extensions, expected) => {
+    fetchMock.mockResolvedValue(jsonRes({ ...VALID_CARD, capabilities: { streaming: true, extensions } }));
+    const card = await fetchAgentCard("https://example.com/card.json");
+    expect(card.chargesX402).toBe(expected);
+    expect(card.streaming).toBe(true);
   });
 
   it("defaults the optional parts of a skill", async () => {

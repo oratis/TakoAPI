@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient, type AgentStatus } from "@prisma/client";
 import { fetchAgentCard, AgentCardError } from "@/lib/agentcard";
 import { classifyScenarios } from "@/lib/scenarios";
+import { paymentModeFor } from "@/lib/x402/upstream";
 
 // Import REAL hosted A2A agents (kind=HOSTED) into the registry from a list of
 // AgentCard URLs. Each URL is fetched and validated as an A2A AgentCard
@@ -120,7 +121,7 @@ export async function importHostedAgents(
       //      an admin re-approves the new endpoint before it serves traffic.
       const existing = await db.agent.findUnique({
         where: { slug },
-        select: { kind: true, publisherId: true, cardUrl: true },
+        select: { kind: true, publisherId: true, cardUrl: true, pricingModel: true },
       });
       if (existing && existing.publisherId !== pub.id) {
         log(`↷ ${slug} — owned by another publisher; skipping`);
@@ -150,6 +151,7 @@ export async function importHostedAgents(
           cardUrl: card.cardUrl,
           streaming: card.streaming,
           pushNotify: card.pushNotify,
+          paymentMode: paymentModeFor(card, existing?.pricingModel ?? "FREE"),
           securitySchemes: security,
           cardFetchedAt: new Date(),
           scenarios,
@@ -170,6 +172,7 @@ export async function importHostedAgents(
           pushNotify: card.pushNotify,
           securitySchemes: security,
           pricingModel: "FREE",
+          paymentMode: paymentModeFor(card, "FREE"),
           cardFetchedAt: new Date(),
           scenarios,
         },

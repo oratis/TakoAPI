@@ -15,6 +15,7 @@ const row = (slug: string, changes: Record<string, unknown> = {}) => ({
   streaming: false,
   pricingModel: "PER_CALL",
   unitPriceUsd: "0.05",
+  paymentMode: "PLATFORM",
   githubUrl: null,
   stars: null,
   category: null,
@@ -27,7 +28,7 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     agent: {
       groupBy: async () => [
-        { kind: "HOSTED", _count: { _all: 4 } },
+        { kind: "HOSTED", _count: { _all: 5 } },
         { kind: "PROJECT", _count: { _all: 1 } },
       ],
       findMany: async ({ where }: { where: { kind: string } }) =>
@@ -37,6 +38,7 @@ vi.mock("@/lib/prisma", () => ({
               row("expensive", { unitPriceUsd: "5" }),
               row("free", { pricingModel: "FREE", unitPriceUsd: null }),
               row("per-token", { pricingModel: "PER_TOKEN" }),
+              row("charges-itself", { paymentMode: "UPSTREAM_X402" }),
             ]
           : [row("project", { kind: "PROJECT", endpointUrl: null, pricingModel: "FREE", unitPriceUsd: null })],
     },
@@ -79,6 +81,7 @@ it("lists how each agent can be paid", async () => {
     expensive: ["credit"],
     free: [],
     "per-token": ["credit"],
+    "charges-itself": ["upstream-x402"],
     project: [],
   });
 });
@@ -87,12 +90,12 @@ it("says nothing about it to a caller who may not use it, nor lets a shared cach
   const allowed = await get("DE");
   const blocked = await get("CN");
   for (const res of [allowed, blocked]) expect(res.headers.get("cache-control")).toMatch(/^private/);
-  expect(await blocked.text()).not.toMatch(/paymentMethods|x402|USDC/);
+  expect(await blocked.text()).not.toMatch(/payment|x402|USDC/i);
 });
 
 it("is unchanged, and still publicly cacheable, while x402 is off", async () => {
   vi.stubEnv("X402_ENABLED", undefined);
   const res = await get("DE");
   expect(res.headers.get("cache-control")).toMatch(/^public/);
-  expect(await res.text()).not.toMatch(/paymentMethods|x402|USDC/);
+  expect(await res.text()).not.toMatch(/payment|x402|USDC/i);
 });

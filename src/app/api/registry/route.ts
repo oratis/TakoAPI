@@ -87,6 +87,7 @@ const JSON_SELECT = {
     "githubUrl",
     "stars",
   ]),
+  paymentMode: true,
   category: { select: { slug: true } },
   skills: { select: { skillKey: true, name: true } },
 } satisfies Prisma.AgentSelect;
@@ -193,7 +194,9 @@ const getRegistryJson = unstable_cache(
     ]);
 
     const count = hosted.length + projects.length;
-    return {
+    // Beside the public document, not in it: that stays the same with x402 off.
+    const chargeThemselves = hosted.filter((a) => a.paymentMode === "UPSTREAM_X402").map((a) => a.slug);
+    const registry = {
       name: "TakoAPI Agent Registry",
       description: "One API to access all agents.",
       note: PROJECT_CAVEAT,
@@ -205,8 +208,9 @@ const getRegistryJson = unstable_cache(
       truncated: count < plan.total,
       agents: [...hosted, ...projects].map(toRegistryAgent),
     };
+    return { registry, chargeThemselves };
   },
-  ["registry-json-v1"],
+  ["registry-json-v2"],
   CACHE_OPTS
 );
 
@@ -298,20 +302,24 @@ const getRegistryMarkdown = unstable_cache(
   CACHE_OPTS
 );
 
-type RegistryJson = Awaited<ReturnType<typeof getRegistryJson>>;
+type CachedRegistry = Awaited<ReturnType<typeof getRegistryJson>>;
 
 /**
  * How the gateway can be paid, and which of it applies to each agent. Added after the cache,
  * because the answer is not the same for everyone: x402 is only listed for a caller who may
  * use it. /docs reads it too, to decide whether to mention x402 at all.
  */
-function withPaymentMethods(registry: RegistryJson, x402: X402Config) {
+function withPaymentMethods({ registry, chargeThemselves }: CachedRegistry, x402: X402Config) {
   const credit = { type: "credit" };
+  // A type of its own: what such an agent takes, in which currency and on which network, is
+  // in its own answer, not here.
+  const toTheAgent = { type: "upstream-x402" };
   const perCall = { type: "x402", scheme: "exact", network: x402.network.id, asset: "USDC" };
   return {
     ...registry,
     paymentMethods: [credit, { ...perCall, minUsd: Number(MIN_PRICE_USD), maxUsd: Number(MAX_PRICE_USD) }],
     agents: registry.agents.map((a) => {
+      if (chargeThemselves.includes(a.slug)) return { ...a, paymentMethods: [toTheAgent] };
       const priced = a.invokable && a.pricing.model !== "FREE" && (a.pricing.unitUsd ?? 0) > 0;
       const payable = x402PriceUsd({
         endpointUrl: a.endpoint,
@@ -350,16 +358,16 @@ export async function GET(req: NextRequest) {
   };
 
   if (format === "json") {
-    const registry = await getRegistryJson(query);
+    const cached = await getRegistryJson(query);
     // With x402 enabled the answer depends on where the caller is, which no shared cache
     // knows: one region's copy must not be served to another. The rows are still cached here.
     if (x402Config()) {
       const x402 = x402ConfigFor(req.headers);
-      return NextResponse.json(x402 ? withPaymentMethods(registry, x402) : registry, {
+      return NextResponse.json(x402 ? withPaymentMethods(cached, x402) : cached.registry, {
         headers: { "Cache-Control": "private, max-age=60" },
       });
     }
-    return NextResponse.json(registry, { headers: PUBLIC_CACHE_HEADERS });
+    return NextResponse.json(cached.registry, { headers: PUBLIC_CACHE_HEADERS });
   }
   return new NextResponse(await getRegistryMarkdown(query), {
     headers: { "Content-Type": "text/markdown; charset=utf-8", ...PUBLIC_CACHE_HEADERS },

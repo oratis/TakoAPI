@@ -27,6 +27,7 @@ import {
   type ClaimedPayment,
   type Refusal,
 } from "@/lib/x402/gateway";
+import { asCharged, asksForPayment, paymentRelay, type PaymentRelay } from "@/lib/x402/upstream";
 
 // OpenAI-compatible shim: point any OpenAI SDK at this base URL and set
 // `model` to an agent slug. Low-friction on-ramp to the gateway.
@@ -80,6 +81,20 @@ function openaiError(
 function paymentError({ status, error, detail, headers }: Refusal) {
   const type = status === 429 ? "rate_limit_error" : status === 503 ? "server_error" : "payment_error";
   return openaiError(detail, type, status, { code: error.toLowerCase().replace(/ /g, "_"), headers });
+}
+
+/**
+ * The agent wants to be paid by the caller. Its terms fit this API only as a header; an agent
+ * that puts them in the task, as a2a-x402 does, can be paid through the A2A route alone.
+ */
+function upstreamPaymentError(slug: string, headers: Record<string, string>) {
+  const how = headers["payment-required"]
+    ? "Its terms are in the PAYMENT-REQUIRED header."
+    : `Use POST /v1/agents/${slug}/message to see its terms and pay.`;
+  return openaiError(`'${slug}' charges its callers itself. ${how}`, "payment_error", 402, {
+    code: "payment_required",
+    headers,
+  });
 }
 
 function invalidRequest(message: string, param: string | null = null) {
@@ -207,6 +222,8 @@ type GatewayContext = {
   holdId: string | null;
   /** The x402 payment for this call, instead of credit. Never set for a stream. */
   payment: ClaimedPayment | null;
+  /** What to carry between the caller and an agent that charges for itself. */
+  relay: PaymentRelay;
   /** Aborts when the caller disconnects. */
   signal: AbortSignal;
 };
@@ -243,7 +260,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   try {
     upstream = await fetch(ctx.agent.endpointUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      headers: { ...ctx.relay.request, "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(rpc),
       signal: abort.signal,
     });
@@ -257,6 +274,20 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       billedUsd: 0,
     });
     return openaiError("Agent unreachable", "upstream_error", 502);
+  }
+
+  const relayed = ctx.relay.response(upstream);
+  if (ctx.relay.open && upstream.status === 402) {
+    clearTimeout(timer);
+    upstream.body?.cancel().catch(() => {});
+    await meterInvocation({
+      ...meterBase,
+      status: 402,
+      latencyMs: Date.now() - started,
+      errorCode: "UPSTREAM_PAYMENT_REQUIRED",
+      billedUsd: 0,
+    });
+    return upstreamPaymentError(ctx.slug, relayed);
   }
 
   // An OpenAI client cannot read an error out of a stream it never gets, so a failed or
@@ -442,6 +473,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   return new Response(out, {
     status: 200,
     headers: {
+      ...relayed,
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
@@ -463,20 +495,26 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
   let errorCode: string | null = null;
   let taskState: string | null = null;
   let replyText = "";
+  let relayed: Record<string, string> = {};
+  let paymentDue = false;
 
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(ctx.agent.endpointUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { ...ctx.relay.request, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(rpc),
       signal: abort.signal,
     });
     status = res.status;
+    relayed = ctx.relay.response(res);
     const envelope = obj(await res.json().catch(() => null));
     const result = obj(envelope?.result);
-    if (!envelope) {
+    paymentDue = ctx.relay.open && (status === 402 || asksForPayment(result));
+    if (paymentDue) {
+      errorCode = "UPSTREAM_PAYMENT_REQUIRED";
+    } else if (!envelope) {
       // No parseable JSON-RPC envelope at all: the agent sent HTML, an empty body,
       // or the 30-second abort landed while the body was being read. `res.json()`
       // rejects and the catch below swallows it, so without this branch `status`
@@ -519,7 +557,7 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
     taskState,
     errorCode,
   };
-  let headers: Record<string, string> | undefined;
+  let headers = relayed;
   if (ctx.payment) {
     const paid = await finishPayment(ctx.payment, call, billable);
     if (!paid.ok) return paymentError(paid.refusal);
@@ -534,6 +572,8 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
     }
   }
 
+  if (paymentDue) return upstreamPaymentError(ctx.slug, relayed);
+
   // `|| status >= 400`: an upstream 4xx/5xx whose body happened to parse as a result
   // envelope used to be relayed to the caller as HTTP 200 with an empty completion,
   // swallowing the real status. The sibling A2A route forwards the upstream status
@@ -544,7 +584,8 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
         ? "Agent unreachable"
         : "Agent returned an error",
       "upstream_error",
-      502
+      502,
+      { headers }
     );
   }
 
@@ -620,10 +661,18 @@ export async function POST(req: NextRequest) {
     return invalidRequest("No message content to send to the agent", "messages");
   }
 
-  const agent = await prisma.agent.findFirst({
+  const row = await prisma.agent.findFirst({
     where: { slug, status: "APPROVED" },
-    select: { id: true, slug: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
+    select: {
+      id: true,
+      slug: true,
+      endpointUrl: true,
+      pricingModel: true,
+      unitPriceUsd: true,
+      paymentMode: true,
+    },
   });
+  const agent = row && asCharged(row);
   const offer =
     agent && x402 && x402Offer(x402.config, agent, `${ROUTE}?model=${encodeURIComponent(agent.slug)}`);
   // One payment buys one answer that is either good or not charged. A stream is neither
@@ -705,6 +754,7 @@ export async function POST(req: NextRequest) {
     userId,
     holdId: credit.holdId,
     payment: taken ? taken.payment : null,
+    relay: paymentRelay(agent, req.headers),
     signal: req.signal,
   };
 

@@ -407,6 +407,12 @@ enum PricingModel {
   PER_TOKEN
 }
 
+// Who collects what a call to the agent costs.
+enum PaymentMode {
+  PLATFORM // us: credit, or x402 to our address (pricingModel, unitPriceUsd)
+  UPSTREAM_X402 // the agent itself; the gateway relays the payment and charges nothing
+}
+
 enum AgentKind {
   HOSTED // invokable agent with a live A2A endpoint
   PROJECT // open-source project (self-host); discovery-only
@@ -447,6 +453,7 @@ model Agent {
   pricingModel  PricingModel @default(FREE)
   unitPriceUsd  Decimal?     @db.Decimal(12, 6)
   byokSupported Boolean      @default(false)
+  paymentMode   PaymentMode  @default(PLATFORM)
 
   // Open-source project (kind = PROJECT)
   githubUrl String?

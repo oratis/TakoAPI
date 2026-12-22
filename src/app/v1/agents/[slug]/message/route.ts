@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
+import { buildMessage, messageBodySchema } from "@/app/v1/a2aMessage";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
 import {
@@ -22,90 +22,15 @@ import {
   x402Request,
   type Refusal,
 } from "@/lib/x402/gateway";
+import { asCharged, paymentRelay, paymentTerms } from "@/lib/x402/upstream";
 
 // Unified gateway — A2A passthrough. Authenticate with an API key, route to the
 // agent's endpoint, meter the call. See docs/agent-marketplace/03-technical-architecture.md §2.
 const TIMEOUT_MS = 30_000;
 const ROUTE = "/v1/agents/[slug]/message";
 
-// Two request shapes, on purpose:
-//   { text: "..." }                                  — the shorthand the installed skill,
-//                                                      the MCP `invoke_agent` tool and every
-//                                                      docs/README snippet send.
-//   { message: { role, parts }, taskId, contextId }  — a real A2A message, so a multi-turn
-//                                                      task can be continued through the
-//                                                      gateway and file/data parts survive.
-// `parts` is loose: we only need to read text parts, and a file or data part must reach the
-// upstream with its payload intact rather than being stripped by a strict schema.
-const partSchema = z.looseObject({
-  kind: z.string().optional(),
-  text: z.string().optional(),
-});
-
-const bodySchema = z.object({
-  text: z.string().optional(),
-  message: z
-    .union([
-      z.string(),
-      z.looseObject({
-        role: z.enum(["user", "agent"]).optional(),
-        parts: z.array(partSchema).optional(),
-        messageId: z.string().optional(),
-        taskId: z.string().optional(),
-        contextId: z.string().optional(),
-      }),
-    ])
-    .optional(),
-  taskId: z.string().optional(),
-  contextId: z.string().optional(),
-});
-
-type A2APart = z.infer<typeof partSchema>;
-
-/** True when a part actually carries something for the agent to act on. */
-function hasContent(part: A2APart): boolean {
-  if (typeof part.text === "string" && part.text.length > 0) return true;
-  // file/data parts keep their payload under keys we deliberately don't inspect, so a
-  // part that names a non-text kind counts as content even though it reads as empty here.
-  return typeof part.kind === "string" && part.kind !== "text";
-}
-
 function obj(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
-}
-
-/**
- * The A2A Message to forward, or null when the request carries nothing to say.
- *
- * `taskId` / `contextId` are accepted at the top level for convenience but belong on the
- * Message itself in A2A, which is where they are placed; a value already inside `message`
- * wins. `messageId` is required by the spec and generated when the caller omits it.
- */
-function buildMessage(body: z.infer<typeof bodySchema>): Record<string, unknown> | null {
-  const supplied = typeof body.message === "object" ? body.message : undefined;
-  const shorthand = body.text ?? (typeof body.message === "string" ? body.message : undefined);
-
-  const parts: A2APart[] = supplied?.parts
-    ? supplied.parts.map((part) =>
-        // A2A discriminates parts by `kind`; fill it in for a caller that sent bare text.
-        part.kind === undefined && typeof part.text === "string" ? { ...part, kind: "text" } : part
-      )
-    : shorthand !== undefined
-      ? [{ kind: "text", text: shorthand }]
-      : [];
-  if (!parts.some(hasContent)) return null;
-
-  const taskId = supplied?.taskId ?? body.taskId;
-  const contextId = supplied?.contextId ?? body.contextId;
-  return {
-    ...supplied,
-    kind: "message",
-    messageId: supplied?.messageId ?? newRpcId(),
-    role: supplied?.role ?? "user",
-    parts,
-    ...(taskId ? { taskId } : {}),
-    ...(contextId ? { contextId } : {}),
-  };
 }
 
 function refused({ status, error, detail, headers }: Refusal) {
@@ -148,10 +73,18 @@ export async function POST(
     return rateLimitResponse(rl.retryAfterMs);
   }
 
-  const agent = await prisma.agent.findFirst({
+  const row = await prisma.agent.findFirst({
     where: { slug, status: "APPROVED" },
-    select: { id: true, slug: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
+    select: {
+      id: true,
+      slug: true,
+      endpointUrl: true,
+      pricingModel: true,
+      unitPriceUsd: true,
+      paymentMode: true,
+    },
   });
+  const agent = row && asCharged(row);
   const offer = agent && x402 && x402Offer(x402.config, agent, `/v1/agents/${agent.slug}/message`);
   const paying = offer && x402?.signature ? { offer, signature: x402.signature } : null;
   // Past this line there is a key or a payment. `reserveCredit` does not refuse a call that
@@ -172,7 +105,7 @@ export async function POST(
     return NextResponse.json({ error: "This agent is no longer free." }, { status: 409 });
   }
 
-  const parsed = bodySchema.safeParse((await req.json().catch(() => null)) ?? {});
+  const parsed = messageBodySchema.safeParse((await req.json().catch(() => null)) ?? {});
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const path = issue.path.join(".");
@@ -239,12 +172,15 @@ export async function POST(
     );
   }
 
+  const relay = paymentRelay(agent, req.headers);
+  let relayed: Record<string, string> = {};
+
   // A2A JSON-RPC message/send
   const rpc = {
     jsonrpc: "2.0",
     id: newRpcId(),
     method: "message/send",
-    params: { message },
+    params: { message: relay.message(message) },
   };
 
   const started = Date.now();
@@ -259,15 +195,19 @@ export async function POST(
   try {
     const res = await fetch(agent.endpointUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { ...relay.request, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(rpc),
       signal: ctrl.signal,
     });
     status = res.status;
+    relayed = relay.response(res);
     upstream = await res.json().catch(() => null);
     const envelope = obj(upstream);
     const result = obj(envelope?.result);
-    if (!envelope) {
+    if (relay.open && status === 402) {
+      upstream = paymentTerms(upstream);
+      errorCode = "UPSTREAM_PAYMENT_REQUIRED";
+    } else if (!envelope) {
       // No parseable JSON-RPC envelope: HTML from a proxy, an empty body, or the
       // abort landing mid-read (res.json() rejects and the `.catch` above swallows
       // it). Without this the call kept HTTP 200 with a null errorCode, so it was
@@ -303,7 +243,7 @@ export async function POST(
     taskState,
     errorCode,
   };
-  let headers: Record<string, string> | undefined;
+  let headers = relayed;
   if (taken) {
     const paid = await finishPayment(taken.payment, call, billable);
     if (!paid.ok) return refused(paid.refusal);

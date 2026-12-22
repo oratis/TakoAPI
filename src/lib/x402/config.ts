@@ -78,9 +78,11 @@ function facilitatorFor(network: X402Network): X402Config["facilitator"] | null 
   return { url: TESTNET_FACILITATOR, cdp: null };
 }
 
+export const x402Enabled = () => /^(1|true)$/i.test(process.env.X402_ENABLED?.trim() ?? "");
+
 /** The payment configuration, or null when x402 is off or cannot work as configured. */
 export function x402Config(): X402Config | null {
-  if (!/^(1|true)$/i.test(process.env.X402_ENABLED?.trim() ?? "")) return null;
+  if (!x402Enabled()) return null;
   const id = process.env.X402_NETWORK?.trim() || BASE_SEPOLIA.id;
   const network = X402_NETWORKS.find((n) => n.id === id);
   if (!network) return notOffered(`unsupported X402_NETWORK '${id}'`);
