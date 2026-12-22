@@ -690,6 +690,16 @@
     "chartAria": "Grafico a barre delle chiamate al gateway per giorno negli ultimi {days} giorni, {count, number} chiamate in totale.",
     "chartDay": "{date}: {calls, number} chiamate, {errors, number} non riuscite"
   },
+  "TopUp": {
+    "method": "Metodo di pagamento",
+    "paypal": "PayPal",
+    "crypto": "Criptovaluta (USDC)",
+    "payCrypto": "Paga con USDC",
+    "cryptoHint": "Paghi dal tuo wallet sulla pagina di pagamento di Coinbase. Il credito viene aggiunto in dollari statunitensi quando il pagamento è confermato sulla blockchain.",
+    "cryptoRefund": "Il credito non utilizzato può essere rimborsato sullo stesso wallet entro 24 ore, al netto della commissione di ricarica.",
+    "pending": "In attesa della conferma sulla blockchain. Il saldo si aggiorna da solo quando il pagamento è confermato, quindi puoi lasciare questa pagina.",
+    "limit": "Con questa ricarica il saldo supererebbe {max}, contando i pagamenti ancora in sospeso."
+  },
   "Profile": {
     "title": "Le mie schede",
     "signInPrompt": "Accedi per vedere gli agenti e le skill che hai pubblicato.",

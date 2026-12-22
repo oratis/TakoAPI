@@ -20,6 +20,8 @@ const MIN_AGE_MS = 2 * MINUTE;
 const UNSENT_TTL_MS = 15 * MINUTE;
 /** "The API caller has 6 hours … to redirect your payer" (PayPal Orders v2, `links`). */
 const PAYPAL_ORDER_TTL_MS = 6 * 60 * MINUTE;
+/** A bank payment through PayPal can take a week or more to clear. */
+const PAYPAL_CLEARING_TTL_MS = 14 * 24 * 60 * MINUTE;
 /** Checkouts expire after an hour (rails.ts); one still open now is stuck. */
 const CHECKOUT_OVERDUE_MS = 90 * MINUTE;
 const REFUND_OVERDUE_MS = 10 * MINUTE;
@@ -47,14 +49,12 @@ export async function reconcilePayments(budgetMs = 90_000) {
       continue;
     }
     try {
-      const state = await reconcileTopUp(intent);
-      count(topUps, state);
-      if (state === "pending" || state === "mismatch") await touch(intent.id);
+      count(topUps, await reconcileTopUp(intent));
     } catch (err) {
       count(topUps, "error");
       logPayment("ERROR", "payment_provider_error", { ...about(intent), err: errorText(err) });
-      await touch(intent.id).catch(() => {});
     }
+    await touch(intent.id).catch(() => {});
   }
 
   const refunding = await prisma.paymentIntent.findMany({
@@ -116,11 +116,12 @@ async function reconcileCheckout(intent: PaymentIntent, age: number): Promise<st
 async function reconcilePaypal(intent: PaymentIntent, orderId: string, age: number): Promise<string> {
   if (!paypalConfigured()) return unreachable(intent);
   const order = await getOrder(orderId);
-  // APPROVED: the buyer said yes, but neither the return page nor the webhook got to
-  // capture it. Paid: captured, and the credit was never written.
-  if (order.paid || order.status === "APPROVED") return captureAndCredit(orderId, intent.userId);
-  if (order.status === "COMPLETED") return "pending"; // a capture that has not cleared
-  if (order.status === null || order.status === "VOIDED" || age > PAYPAL_ORDER_TTL_MS) {
+  // Only credits money PayPal has already taken. An order that is approved but was never
+  // captured is left to lapse: the buyer has not been charged, may have paid some other way
+  // since, and does not expect a charge from a background job.
+  if (order.paid) return captureAndCredit(orderId, intent.userId);
+  const ttl = order.status === "COMPLETED" ? PAYPAL_CLEARING_TTL_MS : PAYPAL_ORDER_TTL_MS;
+  if (order.status === null || order.status === "VOIDED" || age > ttl) {
     await closeIntent(intent.id, "EXPIRED");
     return "expired";
   }

@@ -690,6 +690,16 @@
     "chartAria": "Balkendiagramm der Gateway-Aufrufe pro Tag über die letzten {days} Tage, insgesamt {count, number} Aufrufe.",
     "chartDay": "{date}: {calls, number} Aufrufe, {errors, number} fehlgeschlagen"
   },
+  "TopUp": {
+    "method": "Zahlungsmethode",
+    "paypal": "PayPal",
+    "crypto": "Krypto (USDC)",
+    "payCrypto": "Mit USDC bezahlen",
+    "cryptoHint": "Du zahlst mit deiner eigenen Wallet auf der Zahlungsseite von Coinbase. Das Guthaben wird in US-Dollar gutgeschrieben, sobald die Zahlung auf der Blockchain bestätigt ist.",
+    "cryptoRefund": "Nicht verbrauchtes Guthaben kann innerhalb von 24 Stunden auf dieselbe Wallet erstattet werden, abzüglich der Aufladegebühr.",
+    "pending": "Warten auf die Bestätigung auf der Blockchain. Dein Guthaben wird automatisch aktualisiert, sobald die Zahlung bestätigt ist. Du kannst diese Seite verlassen.",
+    "limit": "Damit würde dein Guthaben einschließlich noch offener Zahlungen {max} übersteigen."
+  },
   "Profile": {
     "title": "Meine Einträge",
     "signInPrompt": "Melde dich an, um deine veröffentlichten Agenten und Skills zu sehen.",

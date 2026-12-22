@@ -65,3 +65,11 @@ export async function closeIntent(id: string, status: "FAILED" | "EXPIRED"): Pro
     data: { status },
   });
 }
+
+/** The buyer backed out on PayPal's page. If they go back and pay after all, it still settles. */
+export async function closePaypalOrder(orderId: string, userId: string): Promise<void> {
+  await prisma.paymentIntent.updateMany({
+    where: { rail: "PAYPAL", providerRef: orderId, userId, status: { in: [...OPEN_STATUSES] } },
+    data: { status: "EXPIRED" },
+  });
+}

@@ -690,6 +690,16 @@
     "chartAria": "Gráfico de barras de las invocaciones al gateway por día durante los últimos {days} días, {count, number} invocaciones en total.",
     "chartDay": "{date}: {calls, number} invocaciones, {errors, number} fallidas"
   },
+  "TopUp": {
+    "method": "Método de pago",
+    "paypal": "PayPal",
+    "crypto": "Criptomoneda (USDC)",
+    "payCrypto": "Pagar con USDC",
+    "cryptoHint": "Pagas desde tu propia cartera en la página de pago de Coinbase. El crédito se añade en dólares estadounidenses cuando el pago se confirma en la cadena de bloques.",
+    "cryptoRefund": "El crédito que no hayas usado se puede reembolsar a la misma cartera en un plazo de 24 horas, menos la comisión de recarga.",
+    "pending": "Esperando la confirmación en la cadena de bloques. Tu saldo se actualizará solo cuando se confirme el pago, así que puedes salir de esta página.",
+    "limit": "Con esta recarga tu saldo superaría los {max}, contando los pagos aún pendientes."
+  },
   "Profile": {
     "title": "Mis publicaciones",
     "signInPrompt": "Inicia sesión para ver los agentes y las skills que has publicado.",

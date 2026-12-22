@@ -690,6 +690,16 @@
     "chartAria": "Son {days} gündeki günlük ağ geçidi çağrılarının çubuk grafiği, toplam {count, number} çağrı.",
     "chartDay": "{date}: {calls, number} çağrı, {errors, number} başarısız"
   },
+  "TopUp": {
+    "method": "Ödeme yöntemi",
+    "paypal": "PayPal",
+    "crypto": "Kripto (USDC)",
+    "payCrypto": "USDC ile öde",
+    "cryptoHint": "Coinbase'in ödeme sayfasında kendi cüzdanınızdan ödersiniz. Ödeme zincir üzerinde onaylandığında kredi ABD doları olarak eklenir.",
+    "cryptoRefund": "Kullanmadığınız kredi, yükleme ücreti düşülerek 24 saat içinde aynı cüzdana iade edilebilir.",
+    "pending": "Zincir üzerinde onay bekleniyor. Ödeme onaylandığında bakiyeniz kendiliğinden güncellenir, bu sayfadan ayrılabilirsiniz.",
+    "limit": "Bu yükleme, henüz tamamlanmamış ödemelerle birlikte bakiyenizi {max} üzerine çıkarır."
+  },
   "Profile": {
     "title": "Yayınlarım",
     "signInPrompt": "Yayınladığınız ajanları ve becerileri görmek için giriş yapın.",

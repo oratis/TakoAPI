@@ -690,6 +690,16 @@
     "chartAria": "Graphique à barres des appels de passerelle par jour sur les {days} derniers jours, {count, number} appels au total.",
     "chartDay": "{date} : {calls, number} appels, {errors, number} en échec"
   },
+  "TopUp": {
+    "method": "Moyen de paiement",
+    "paypal": "PayPal",
+    "crypto": "Crypto (USDC)",
+    "payCrypto": "Payer en USDC",
+    "cryptoHint": "Vous payez depuis votre propre portefeuille sur la page de paiement de Coinbase. Le crédit est ajouté en dollars américains une fois le paiement confirmé sur la blockchain.",
+    "cryptoRefund": "Le crédit non utilisé peut être remboursé sur le même portefeuille sous 24 heures, hors frais de recharge.",
+    "pending": "En attente de confirmation sur la blockchain. Votre solde se mettra à jour tout seul une fois le paiement confirmé : vous pouvez quitter cette page.",
+    "limit": "Cette recharge porterait votre solde au-delà de {max}, en comptant les paiements encore en cours."
+  },
   "Profile": {
     "title": "Mes publications",
     "signInPrompt": "Connecte-toi pour voir les agents et les skills que tu as publiés.",

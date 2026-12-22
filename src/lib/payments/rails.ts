@@ -61,7 +61,7 @@ const rails: Record<RailName, Rail> = {
         amountUsd,
         expiresAt: new Date(Date.now() + CHECKOUT_TTL_MS),
         returnUrl: back,
-        failUrl: back,
+        failUrl: `${back}&failed=1`,
       });
       return { providerRef: checkout.id, payUrl: checkout.url };
     },
