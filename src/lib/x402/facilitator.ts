@@ -91,8 +91,13 @@ const INCONCLUSIVE = new Set([
   "unexpected_settle_error",
   "unknown_error",
 ]);
-// Failures reported after a transaction was sent that nevertheless prove it did not pay.
-const FAILED_ON_CHAIN = new Set(["settle_exact_failed_onchain", "invalid_transaction_state", "transaction_failed"]);
+// Failures that name a transaction and still prove it did not pay: its receipt says so. The
+// first is CDP's code, the others are the x402 reference facilitator's.
+const FAILED_ON_CHAIN = new Set([
+  "settle_exact_failed_onchain",
+  "invalid_exact_evm_transaction_failed",
+  "invalid_transaction_state",
+]);
 
 type RawSettlement = {
   success?: boolean;

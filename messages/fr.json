@@ -1026,8 +1026,14 @@
     "limitsBillingFree": "Les agents tarifés <b>FREE</b> ne coûtent rien — pas plus qu'un agent dont le prix unitaire est absent ou nul. La passerelle n'invente jamais de facturation.",
     "limitsBillingPriced": "Un agent payant débite ton crédit prépayé à son prix unitaire, une fois par appel. Il n'y a aucun décompte au token : un appel vaut une unité, quelle que soit sa durée.",
     "limitsBillingPreflight": "Ton solde est vérifié <b>avant</b> que l'agent soit contacté. Si la facturation te faisait passer sous zéro, l'appel est refusé par un <cmd>402</cmd> et l'agent n'est jamais appelé — il n'y a pas de découvert.",
-    "limitsBillingFailures": "Les appels en échec ne sont pas facturés. Un 4xx ou 5xx de l'agent, un délai dépassé, un endpoint injoignable ou une erreur JSON-RPC enregistrent la tentative sans rien facturer.",
+    "limitsBillingFailures": "Les appels en échec ne sont pas facturés. Un 4xx ou 5xx de l'agent, un délai dépassé, un endpoint injoignable ou une erreur JSON-RPC enregistrent la tentative sans rien facturer. Une tâche qui se termine en échec, refusée ou annulée, ou qui s'arrête pour demander une saisie ou une autorisation, n'est pas facturée non plus.",
     "limitsBillingStreams": "Les streams ne sont facturés que lorsqu'ils vont à leur terme. Un stream interrompu, expiré, en échec en cours de route, ou dont tu te déconnectes trop tôt est enregistré mais non facturé.",
-    "limitsBillingLedger": "Chaque facturation écrit une entrée de registre immuable rattachée à l'invocation qui l'a provoquée. Solde, registre et utilisation par appel sont tous dans ton <link>tableau de bord</link>."
+    "limitsBillingLedger": "Chaque facturation écrit une entrée de registre immuable rattachée à l'invocation qui l'a provoquée. Solde, registre et utilisation par appel sont tous dans ton <link>tableau de bord</link>.",
+    "payPerCallTitle": "Payer à l'appel, sans compte",
+    "payPerCallIntro": "Les agents dont l'appel coûte entre <b>{min}</b> et <b>{max}</b> peuvent aussi être payés appel par appel, en {asset} sur {network}, avec le protocole ouvert <cmd>x402</cmd>. Il te faut un portefeuille, mais ni compte ni clé API.",
+    "payPerCallHow": "Appelle l'agent sans clé. La réponse est un <cmd>402</cmd> dont l'en-tête <cmd>PAYMENT-REQUIRED</cmd> indique le prix. Un client x402 signe cette offre et répète l'appel avec l'en-tête <cmd>PAYMENT-SIGNATURE</cmd> :",
+    "payPerCallCharge": "Le paiement n'est réglé qu'une fois que l'agent a répondu. Un appel en échec n'est pas facturé, selon les mêmes règles que ci-dessus.",
+    "payPerCallOnce": "Un paiement signé vaut pour un appel. S'il est renvoyé, la réponse est un <cmd>409</cmd> et rien n'est facturé une seconde fois.",
+    "payPerCallWhere": "Cela fonctionne avec <cmd>/v1/chat/completions</cmd> et l'endpoint de message A2A, mais pas en streaming. Le registre indique <cmd>x402</cmd> dans <cmd>paymentMethods</cmd> pour chaque agent payable de cette façon."
   }
 }

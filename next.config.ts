@@ -24,7 +24,9 @@ const SECURITY_HEADERS = [
 const CORS_HEADERS = [
   { key: "Access-Control-Allow-Origin", value: "*" },
   { key: "Access-Control-Allow-Methods", value: "GET, POST, DELETE, OPTIONS" },
-  { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-Api-Key" },
+  { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-Api-Key, PAYMENT-SIGNATURE" },
+  // x402 (src/lib/x402). A browser hides response headers from the page unless they are listed.
+  { key: "Access-Control-Expose-Headers", value: "PAYMENT-REQUIRED, PAYMENT-RESPONSE" },
   { key: "Access-Control-Max-Age", value: "86400" },
 ];
 

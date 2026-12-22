@@ -106,8 +106,8 @@ export function x402ConfigFor(headers: Headers): X402Config | null {
 
 // Below the minimum the facilitator's fee and the gas eat the payment; above the maximum
 // one call is worth more than an unrefundable, unconfirmed purchase should be.
-const MIN_PRICE_USD = new Prisma.Decimal("0.02");
-const MAX_PRICE_USD = new Prisma.Decimal("1.00");
+export const MIN_PRICE_USD = new Prisma.Decimal("0.02");
+export const MAX_PRICE_USD = new Prisma.Decimal("1.00");
 const USDC_UNITS_PER_USD = 1_000_000;
 
 /** How long the buyer's authorization stays valid. */

@@ -1026,8 +1026,14 @@
     "limitsBillingFree": "Agen berharga <b>FREE</b> tidak dikenai biaya — begitu pula agen yang harga satuannya kosong atau nol. Gateway tidak pernah mengarang tagihan.",
     "limitsBillingPriced": "Agen berbayar memotong kredit prabayar Anda sebesar harga satuannya, sekali per panggilan. Tidak ada perhitungan per token, jadi satu panggilan tetap satu unit berapa pun lamanya.",
     "limitsBillingPreflight": "Saldo Anda diperiksa <b>sebelum</b> agen dihubungi. Jika tagihannya akan membuat saldo jatuh di bawah nol, panggilan ditolak dengan <cmd>402</cmd> dan agen tidak pernah dipanggil — tidak ada saldo minus.",
-    "limitsBillingFailures": "Panggilan yang gagal tidak ditagih. 4xx atau 5xx dari agen, timeout, endpoint yang tak terjangkau, atau error JSON-RPC semuanya dicatat tanpa menimbulkan biaya.",
+    "limitsBillingFailures": "Panggilan yang gagal tidak ditagih. 4xx atau 5xx dari agen, timeout, endpoint yang tak terjangkau, atau error JSON-RPC semuanya dicatat tanpa menimbulkan biaya. Tugas yang berakhir gagal, ditolak, atau dibatalkan, atau yang berhenti untuk meminta masukan atau otorisasi, juga tidak ditagih.",
     "limitsBillingStreams": "Stream hanya ditagih ketika selesai. Stream yang dibatalkan, timeout, gagal di tengah jalan, atau Anda putuskan lebih awal akan dicatat dan tidak ditagih.",
-    "limitsBillingLedger": "Setiap tagihan menulis entri ledger yang tak dapat diubah terhadap invokasi penyebabnya. Saldo, ledger, dan penggunaan per panggilan semuanya ada di <link>dasbor</link> Anda."
+    "limitsBillingLedger": "Setiap tagihan menulis entri ledger yang tak dapat diubah terhadap invokasi penyebabnya. Saldo, ledger, dan penggunaan per panggilan semuanya ada di <link>dasbor</link> Anda.",
+    "payPerCallTitle": "Bayar per panggilan, tanpa akun",
+    "payPerCallIntro": "Agen dengan harga <b>{min}</b> sampai <b>{max}</b> per panggilan juga bisa dibayar satu per satu, dengan {asset} di {network}, lewat protokol terbuka <cmd>x402</cmd>. Anda memerlukan wallet, tetapi tidak perlu akun maupun kunci API.",
+    "payPerCallHow": "Panggil agen tanpa kunci. Jawabannya adalah <cmd>402</cmd> dengan header <cmd>PAYMENT-REQUIRED</cmd> yang memuat harganya. Klien x402 menandatangani tawaran itu dan mengulang panggilan dengan header <cmd>PAYMENT-SIGNATURE</cmd>:",
+    "payPerCallCharge": "Pembayaran baru diselesaikan setelah agen menjawab. Panggilan yang gagal tidak ditagih, dengan aturan yang sama seperti di atas.",
+    "payPerCallOnce": "Satu pembayaran bertanda tangan berlaku untuk satu panggilan. Jika dikirim lagi, jawabannya <cmd>409</cmd> dan tidak ditagih lagi.",
+    "payPerCallWhere": "Ini berlaku untuk <cmd>/v1/chat/completions</cmd> dan endpoint pesan A2A, tetapi tidak untuk streaming. Registry mencantumkan <cmd>x402</cmd> di <cmd>paymentMethods</cmd> untuk setiap agen yang bisa dibayar dengan cara ini."
   }
 }

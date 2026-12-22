@@ -1026,8 +1026,14 @@
     "limitsBillingFree": "Agent có giá <b>FREE</b> không tốn gì — và agent nào thiếu đơn giá hoặc có đơn giá bằng 0 cũng vậy. Gateway không bao giờ tự nghĩ ra một khoản phí.",
     "limitsBillingPriced": "Agent có tính phí sẽ trừ tín dụng trả trước của bạn theo đơn giá, mỗi lượt gọi một lần. Không có đo lường ở mức token, nên một lượt gọi là một đơn vị dù nó chạy bao lâu.",
     "limitsBillingPreflight": "Số dư của bạn được kiểm tra <b>trước</b> khi liên hệ agent. Nếu khoản phí khiến bạn xuống dưới 0, lượt gọi bị từ chối với <cmd>402</cmd> và agent không hề được gọi — không có chuyện thấu chi.",
-    "limitsBillingFailures": "Những lượt gọi thất bại không bị tính phí. Mã 4xx hoặc 5xx từ agent, hết thời gian chờ, endpoint không truy cập được hay lỗi JSON-RPC đều chỉ ghi nhận lần thử và không tính tiền.",
+    "limitsBillingFailures": "Những lượt gọi thất bại không bị tính phí. Mã 4xx hoặc 5xx từ agent, hết thời gian chờ, endpoint không truy cập được hay lỗi JSON-RPC đều chỉ ghi nhận lần thử và không tính tiền. Tác vụ kết thúc ở trạng thái thất bại, bị từ chối hoặc bị hủy, hay dừng lại để hỏi thêm dữ liệu hoặc xin cấp quyền, cũng không bị tính phí.",
     "limitsBillingStreams": "Stream chỉ bị tính phí khi chạy xong. Stream bị hủy, hết thời gian chờ, hỏng giữa chừng, hoặc bị bạn ngắt kết nối sớm đều được ghi nhận và không bị tính phí.",
-    "limitsBillingLedger": "Mỗi khoản phí đều ghi một mục sổ cái bất biến gắn với lượt gọi tạo ra nó. Số dư, sổ cái và mức sử dụng theo từng lượt gọi đều nằm trong <link>bảng điều khiển</link> của bạn."
+    "limitsBillingLedger": "Mỗi khoản phí đều ghi một mục sổ cái bất biến gắn với lượt gọi tạo ra nó. Số dư, sổ cái và mức sử dụng theo từng lượt gọi đều nằm trong <link>bảng điều khiển</link> của bạn.",
+    "payPerCallTitle": "Trả tiền theo lượt gọi, không cần tài khoản",
+    "payPerCallIntro": "Những agent có giá từ <b>{min}</b> đến <b>{max}</b> mỗi lượt gọi cũng có thể được trả tiền theo từng lượt, bằng {asset} trên {network}, qua giao thức mở <cmd>x402</cmd>. Bạn cần một ví, nhưng không cần tài khoản hay khóa API.",
+    "payPerCallHow": "Gọi agent mà không kèm khóa. Phản hồi là <cmd>402</cmd> với header <cmd>PAYMENT-REQUIRED</cmd> nêu mức giá. Một client x402 ký đề nghị đó rồi gọi lại kèm header <cmd>PAYMENT-SIGNATURE</cmd>:",
+    "payPerCallCharge": "Khoản thanh toán chỉ được quyết toán sau khi agent đã trả lời. Lượt gọi thất bại không bị tính phí, theo đúng các quy tắc ở trên.",
+    "payPerCallOnce": "Mỗi khoản thanh toán đã ký dùng cho một lượt gọi. Nếu gửi lại, phản hồi là <cmd>409</cmd> và không bị tính phí lần nữa.",
+    "payPerCallWhere": "Cách này dùng được với <cmd>/v1/chat/completions</cmd> và endpoint tin nhắn A2A, nhưng không dùng được khi streaming. Registry ghi <cmd>x402</cmd> trong <cmd>paymentMethods</cmd> cho mỗi agent có thể trả tiền theo cách này."
   }
 }
