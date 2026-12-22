@@ -85,9 +85,9 @@ describe.skipIf(!url)("crypto top-ups against Postgres", () => {
     mock.echoReason = true;
     logged = [];
     for (const method of ["log", "error"] as const) {
-      vi.spyOn(console, method).mockImplementation((line) => {
+      vi.spyOn(console, method).mockImplementation((...line: unknown[]) => {
         try {
-          logged.push(JSON.parse(line));
+          logged.push(JSON.parse(String(line[0])));
         } catch {}
       });
     }
