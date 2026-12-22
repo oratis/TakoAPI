@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "@/lib/x402/__tests__/fakeDb";
 import {
   FACILITATOR_URL,
   MockFacilitator,
@@ -13,51 +14,9 @@ import {
 // x402 client. Replaced: the database (with one that enforces the claim's unique key), the
 // API key lookup, the agent, and the facilitator's chain.
 
-type Row = Record<string, unknown>;
-const db = vi.hoisted(() => ({
-  agent: {} as Record<string, unknown>,
-  payments: [] as Record<string, unknown>[],
-  invocations: [] as Record<string, unknown>[],
-  ledger: [] as Record<string, unknown>[],
-  failInvocation: false,
-}));
 const stubs = vi.hoisted(() => ({ reserve: vi.fn(), key: vi.fn(), limit: vi.fn() }));
 
-vi.mock("@/lib/prisma", () => {
-  const sameKey = (a: Row, b: Row) => ["network", "asset", "payer", "nonce"].every((k) => a[k] === b[k]);
-  const prisma = {
-    agent: {
-      findFirst: async ({ where }: { where: Row }) =>
-        where.slug === db.agent.slug || where.slug === "other" ? { ...db.agent, id: `id-${where.slug}`, slug: where.slug } : null,
-      update: async () => ({}),
-    },
-    x402Payment: {
-      findUnique: async ({ where }: { where: { network_asset_payer_nonce: Row } }) =>
-        db.payments.find((p) => sameKey(p, where.network_asset_payer_nonce)) ?? null,
-      create: async ({ data }: { data: Row }) => {
-        if (db.payments.some((p) => sameKey(p, data))) throw Object.assign(new Error("unique"), { code: "P2002" });
-        const row = { id: `pay-${db.payments.length}`, status: "CLAIMED", ...data };
-        db.payments.push(row);
-        return row;
-      },
-      update: async ({ where, data }: { where: Row; data: Row }) =>
-        Object.assign(db.payments.find((p) => p.id === where.id)!, data),
-    },
-    invocation: {
-      create: async ({ data }: { data: Row }) => {
-        if (db.failInvocation) throw new Error("connection lost");
-        const row = { id: `inv-${db.invocations.length}`, ...data };
-        db.invocations.push(row);
-        return row;
-      },
-    },
-    ledgerEntry: { create: async ({ data }: { data: Row }) => db.ledger.push(data) },
-    creditBalance: { upsert: async () => ({}) },
-    $executeRaw: async () => 1,
-    $transaction: async (run: (tx: unknown) => unknown) => run(prisma),
-  };
-  return { prisma };
-});
+vi.mock("@/lib/prisma", () => import("@/lib/x402/__tests__/fakeDb"));
 vi.mock("@/lib/apikey", async (original) => ({
   ...(await original<typeof import("@/lib/apikey")>()),
   authenticateApiKey: stubs.key,
@@ -82,7 +41,7 @@ let buyer: ReturnType<typeof newBuyer>;
 const task = (state: string) => ({
   jsonrpc: "2.0",
   id: 1,
-  result: { kind: "task", status: { state }, artifacts: [{ parts: [{ kind: "text", text: "42" }] }] },
+  result: { kind: "task", status: { state }, artifacts: [{ parts: [{ kind: "text", text: "the agent's answer" }] }] },
 });
 
 const request = (body: unknown, headers: Record<string, string> = {}) =>
@@ -107,11 +66,7 @@ const KEY = { authorization: "Bearer tako_live_x" };
 const payment = () => db.payments[0];
 
 beforeEach(() => {
-  db.agent = { slug: "demo", endpointUrl: "https://agent.example/a2a", pricingModel: "PER_CALL", unitPriceUsd: "0.05" };
-  db.payments = [];
-  db.invocations = [];
-  db.ledger = [];
-  db.failInvocation = false;
+  db.reset();
   facilitator.current = new MockFacilitator();
   buyer = newBuyer();
   agentCalls.mockReset().mockImplementation(async () => Response.json(task("completed")));
@@ -164,7 +119,7 @@ describe.each(routes)("$name", ({ call, resource }) => {
     const paid = await buyer.pay(offer);
     const res = await call({ "payment-signature": paymentHeader(paid) });
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("42");
+    expect(await res.text()).toContain("the agent's answer");
     const settlement = buyer.http.getPaymentSettleResponse((name) => res.headers.get(name));
     expect(settlement).toMatchObject({ success: true, network: "eip155:84532" });
     expect(payment()).toMatchObject({
@@ -233,7 +188,7 @@ describe.each(routes)("$name", ({ call, resource }) => {
     facilitator.current.settleModes = [mode];
     const res = await call({ "payment-signature": header });
     expect(res.status).toBe(402);
-    expect(await res.text()).not.toContain("42");
+    expect(await res.text()).not.toContain("the agent's answer");
     expect(readHeader(res, "PAYMENT-RESPONSE")).toMatchObject({ success: false, errorReason: reason });
     expect(readHeader(res, "PAYMENT-REQUIRED").accepts).toHaveLength(1);
     expect(payment()).toMatchObject({ status: "FAILED", errorReason: reason });
@@ -245,7 +200,7 @@ describe.each(routes)("$name", ({ call, resource }) => {
     facilitator.current.settleModes = ["pending"];
     const res = await call({ "payment-signature": header });
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("42");
+    expect(await res.text()).toContain("the agent's answer");
     expect(facilitator.current.calls.settle).toBe(2);
     const [first, second] = facilitator.current.requests.filter((r) => r.path.endsWith("/settle"));
     expect(second.body).toEqual(first.body);
@@ -285,7 +240,7 @@ describe.each(routes)("$name", ({ call, resource }) => {
     expect(deadline).toHaveBeenLastCalledWith(25_000);
     deadline.mockRestore();
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("42");
+    expect(await res.text()).toContain("the agent's answer");
     expect(res.headers.get("PAYMENT-REQUIRED")).toBeNull();
     expect(res.headers.get("PAYMENT-RESPONSE")).toBeNull();
     expect(facilitator.current.calls.settle).toBe(1);

@@ -7,9 +7,12 @@
 // Endpoint: https://takoapi.com/mcp   ·   register with, e.g.:
 //   claude mcp add --transport http takoapi https://takoapi.com/mcp
 import { NextRequest, NextResponse } from "next/server";
-import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
+import { cryptoAllowedFrom } from "@/lib/cryptoAvailability";
+import { checkRateLimit, extractClientIp, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
 import { TOOLS, ToolError, TAKOAPI_ORIGIN, type ToolContext } from "@/lib/mcp/tools";
+import { PAYMENT_META } from "@/lib/mcp/x402";
+import { x402Enabled } from "@/lib/x402/config";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +33,25 @@ function rpcError(id: JsonRpcId, code: number, message: string, httpStatus = 200
 function bearerToken(req: NextRequest): string | undefined {
   const h = req.headers.get("authorization") || "";
   return h.startsWith("Bearer ") ? h.slice(7).trim() || undefined : undefined;
+}
+
+/**
+ * What x402 needs to know about this caller, or undefined when they may not use it. The
+ * gateway makes the same check, but on the request we send it, which comes from this server
+ * and says nothing about where the caller is.
+ */
+function x402Context(req: NextRequest, params?: Record<string, unknown>): ToolContext["x402"] {
+  if (!x402Enabled() || !cryptoAllowedFrom(req.headers)) return undefined;
+  const countryHeader = process.env.TAKO_COUNTRY_HEADER;
+  const country = countryHeader && req.headers.get(countryHeader);
+  return {
+    payment: (params?._meta as Record<string, unknown> | null | undefined)?.[PAYMENT_META],
+    callerHeaders: {
+      "x-forwarded-for": extractClientIp(req),
+      // Overwritten by the proxy if the call goes through it; needed if it does not.
+      ...(country ? { [countryHeader]: country } : {}),
+    },
+  };
 }
 
 // Lightweight JSON-Schema validation for the tool input shapes we define
@@ -97,15 +119,17 @@ export async function POST(req: NextRequest) {
     case "ping":
       return result(id, {});
 
-    case "tools/list":
+    case "tools/list": {
+      const x402 = x402Context(req);
       return result(id, {
         tools: TOOLS.map((t) => ({
           name: t.name,
-          description: t.description,
+          description: t.description + ((x402 && t.x402Description) || ""),
           inputSchema: t.inputSchema,
           ...(t.annotations ? { annotations: t.annotations } : {}),
         })),
       });
+    }
 
     case "tools/call": {
       const name = params?.name as string | undefined;
@@ -116,10 +140,10 @@ export async function POST(req: NextRequest) {
       const invalid = validateArgs(tool.inputSchema, args);
       if (invalid) return rpcError(id, -32602, invalid);
 
-      const ctx: ToolContext = { token: bearerToken(req) };
+      const ctx: ToolContext = { token: bearerToken(req), x402: x402Context(req, params) };
       try {
-        const text = await tool.invoke(args, ctx);
-        return result(id, { content: [{ type: "text", text }] });
+        const output = await tool.invoke(args, ctx);
+        return result(id, typeof output === "string" ? { content: [{ type: "text", text: output }] } : output);
       } catch (err) {
         // Tool-level failure → return as an isError result (not a protocol error),
         // so the model can read and react to the message.

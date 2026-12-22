@@ -7,10 +7,31 @@
 // derived from an incoming request header (Host/X-Forwarded-Host), which would
 // be an SSRF / self-loopback-injection vector.
 import { SITE_URL } from "@/lib/seo";
+import { paymentHeaders, paymentRequiredResult, settlementMeta } from "./x402";
 
 export const TAKOAPI_ORIGIN = (process.env.TAKOAPI_MCP_ORIGIN || SITE_URL).replace(/\/$/, "");
 
-export type ToolContext = { token?: string };
+export type ToolContext = {
+  token?: string;
+  /** Set when this caller may pay with x402. */
+  x402?: {
+    /** The payment that came with the call, exactly as sent. */
+    payment?: unknown;
+    /**
+     * Who is calling, for the gateway: it sees this server otherwise, and would give every
+     * MCP user without a key one shared rate limit.
+     */
+    callerHeaders: Record<string, string>;
+  };
+};
+
+/** An MCP `CallToolResult`, as far as these tools use it. */
+export type ToolResult = {
+  content: Array<{ type: "text"; text: string }>;
+  isError?: boolean;
+  structuredContent?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
+};
 
 export type McpTool = {
   name: string;
@@ -18,7 +39,10 @@ export type McpTool = {
   /** JSON Schema (object) describing the tool input — advertised in tools/list. */
   inputSchema: Record<string, unknown>;
   annotations?: Record<string, unknown>;
-  invoke: (args: Record<string, unknown>, ctx: ToolContext) => Promise<string>;
+  /** Added to the description for callers who may pay with x402. */
+  x402Description?: string;
+  /** A string is shorthand for a result with that text and nothing else. */
+  invoke: (args: Record<string, unknown>, ctx: ToolContext) => Promise<string | ToolResult>;
 };
 
 /** Runtime/upstream failure — surfaced to the model as an `isError` tool result. */
@@ -180,6 +204,8 @@ export const TOOLS: McpTool[] = [
     name: "invoke_agent",
     description:
       'Invoke a TakoAPI agent through the unified gateway and return its reply. Works only on kind="HOSTED" registry entries — a kind="PROJECT" slug is an open-source repo with no endpoint and will fail. Requires the user\'s TakoAPI API key (sent as a Bearer token when registering this MCP server). Spends metered credits.',
+    x402Description:
+      ' Without a key, an agent priced per call can be paid in USDC with x402: the first call returns the terms, and repeating it with the payment in _meta["x402/payment"] runs the agent.',
     // Not read-only: it calls an external agent and may incur cost — clients should confirm.
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: {
@@ -195,24 +221,37 @@ export const TOOLS: McpTool[] = [
       const slug = str(args.slug);
       const text = str(args.text);
       if (!slug || !text) throw new ToolError("`slug` and `text` are both required.");
-      if (!ctx.token) {
-        throw new ToolError(
+      const { token, x402 } = ctx;
+      const needsKey = () =>
+        new ToolError(
           `invoke_agent needs your TakoAPI key. Register this server with a header "Authorization: Bearer <TAKO_KEY>" — create a key at ${TAKOAPI_ORIGIN}/dashboard.`,
         );
-      }
+      if (!token && !x402) throw needsKey();
+      const paid = x402?.payment != null;
       const res = await fetch(`${TAKOAPI_ORIGIN}/v1/agents/${encodeURIComponent(slug)}/message`, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${ctx.token}` },
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...x402?.callerHeaders,
+          ...(paid ? paymentHeaders(x402.payment) : {}),
+        },
         body: JSON.stringify({ text }),
       }).catch((e) => {
         throw new ToolError(`Could not reach the TakoAPI gateway: ${String(e)}`);
       });
       const body = await res.text();
+      if (res.status === 402 && x402) {
+        const terms = paymentRequiredResult(res, body, paid);
+        if (terms) return terms;
+      }
+      // Nothing to pay for: the agent is free, or not sold per call.
+      if (res.status === 401 && !token) throw needsKey();
       if (res.status === 401) {
         throw new ToolError(`TakoAPI rejected the key (401). Create or copy a valid key at ${TAKOAPI_ORIGIN}/dashboard.`);
       }
       if (!res.ok) throw new ToolError(`Gateway → HTTP ${res.status}: ${body.slice(0, 300)}`);
-      return body;
+      return x402 ? { content: [{ type: "text", text: body }], ...settlementMeta(res) } : body;
     },
   },
 ];
