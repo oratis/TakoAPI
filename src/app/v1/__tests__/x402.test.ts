@@ -175,6 +175,18 @@ describe.each(routes)("$name", ({ call, send, resource }) => {
     for (const r of answers.filter((r) => r.status === 409)) expect(r.headers.get("PAYMENT-REQUIRED")).toBeNull();
   });
 
+  it("does not ask for a new payment when this one was spent while it was being checked", async () => {
+    const header = await sign();
+    let first: Response | undefined;
+    facilitator.current.duringVerify = async () => (first = await call({ "payment-signature": header }));
+    const second = await call({ "payment-signature": header });
+    expect(first!.status).toBe(200);
+    expect(second.status).toBe(409);
+    expect(second.headers.get("PAYMENT-REQUIRED")).toBeNull();
+    expect(await second.text()).toContain("charged once");
+    expect(agentCalls).toHaveBeenCalledTimes(1);
+  });
+
   it("recognises a used payment in another spelling, and does not ask for a new one", async () => {
     const signed = await buyer.pay(await call());
     expect((await call({ "payment-signature": paymentHeader(signed) })).status).toBe(200);

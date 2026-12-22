@@ -100,6 +100,8 @@ export class MockFacilitator {
   calls = { verify: 0, settle: 0 };
   settleModes: SettleMode[] = ["ok"];
   verifyDown = false;
+  /** Runs once, before the next verification is answered: what else happens in the meantime. */
+  duringVerify: (() => Promise<unknown>) | null = null;
   /** `${payer}:${nonce}` of every authorization the chain has seen, with its transaction. */
   spent = new Map<string, string>();
   requests: Array<{ path: string; body: Record<string, unknown>; headers: Headers }> = [];
@@ -117,6 +119,9 @@ export class MockFacilitator {
     if (path.endsWith("/verify")) {
       this.calls.verify++;
       if (this.verifyDown) return new Response("upstream error", { status: 503 });
+      const meanwhile = this.duringVerify;
+      this.duringVerify = null;
+      await meanwhile?.();
       const invalidReason = await this.problem(a, signature, paymentRequirements, key);
       return invalidReason
         ? Response.json({ isValid: false, invalidReason, payer: a.from }, { status: 400 })
