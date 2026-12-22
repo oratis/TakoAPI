@@ -684,7 +684,14 @@ enum PaymentStatus {
   SETTLED // credited to the balance, exactly once
   FAILED
   EXPIRED
-  REFUNDED
+  REFUNDED // refundedUsd went back to the buyer, which may be only part of the payment
+}
+
+enum PaymentRefundStatus {
+  REQUESTED // credit taken; what the provider did with our request is not known (yet)
+  PENDING // the provider accepted the refund and is sending the money
+  COMPLETED
+  FAILED // the provider definitely did not pay out, and the credit was given back
 }
 
 /// One top-up order. Moving to SETTLED is a conditional update in the same transaction
@@ -696,7 +703,6 @@ model PaymentIntent {
   providerRef String? // PayPal order id / Coinbase checkout id
   amountUsd   Decimal       @db.Decimal(14, 6) // gross, before our fee
   feeUsd      Decimal       @default(0) @db.Decimal(14, 6)
-  refundedUsd Decimal       @default(0) @db.Decimal(14, 6)
   asset       String? // USDC / USDT
   network     String? // CAIP-2, e.g. eip155:8453
   txHash      String?
@@ -706,9 +712,20 @@ model PaymentIntent {
   settledAt   DateTime?
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  // The one refund a payment can have. Written before the provider is called, so that a
+  // crash or a timeout leaves a record saying money may already be on its way back.
+  refundStatus      PaymentRefundStatus?
+  refundedUsd       Decimal              @default(0) @db.Decimal(14, 6) // credit taken for it; 0 once given back
+  refundKey         String? // provider idempotency key (UUID v4), the same for every attempt
+  refundAttempts    Int                  @default(0)
+  refundRequestedAt DateTime?
+  refundRef         String? // the provider's refund id
+  refundTxHash      String?
+
   @@unique([rail, providerRef])
   @@index([status, createdAt])
   @@index([userId, createdAt])
+  @@index([refundStatus])
 }
 
 enum X402Status {

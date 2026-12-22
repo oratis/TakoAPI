@@ -700,6 +700,16 @@
     "chartAria": "Biểu đồ cột số lượt gọi gateway mỗi ngày trong {days} ngày qua, tổng cộng {count, number} lượt gọi.",
     "chartDay": "{date}: {calls, number} lượt gọi, {errors, number} lỗi"
   },
+  "TopUp": {
+    "method": "Phương thức thanh toán",
+    "paypal": "PayPal",
+    "crypto": "Tiền mã hóa (USDC)",
+    "payCrypto": "Thanh toán bằng USDC",
+    "cryptoHint": "Bạn thanh toán từ ví của mình trên trang thanh toán của Coinbase. Tín dụng được cộng bằng đô la Mỹ sau khi khoản thanh toán được xác nhận trên chuỗi.",
+    "cryptoRefund": "Tín dụng chưa sử dụng có thể được hoàn về đúng ví đã thanh toán trong vòng 24 giờ, trừ phí nạp tiền.",
+    "pending": "Đang chờ xác nhận trên chuỗi. Số dư sẽ tự động cập nhật khi khoản thanh toán được xác nhận, bạn có thể rời khỏi trang này.",
+    "limit": "Khoản nạp này sẽ khiến số dư vượt quá {max}, tính cả các khoản thanh toán chưa hoàn tất."
+  },
   "Profile": {
     "title": "Mục tôi đã đăng",
     "signInPrompt": "Đăng nhập để xem các agent và kỹ năng bạn đã đăng.",

@@ -700,6 +700,16 @@
     "chartAria": "最近 {days} 天每日网关调用次数的柱状图,共 {count, number} 次调用。",
     "chartDay": "{date}:{calls, number} 次调用,{errors, number} 次失败"
   },
+  "TopUp": {
+    "method": "支付方式",
+    "paypal": "PayPal",
+    "crypto": "加密货币（USDC）",
+    "payCrypto": "用 USDC 支付",
+    "cryptoHint": "在 Coinbase 的付款页面用你自己的钱包付款。链上确认后，额度以美元计入余额。",
+    "cryptoRefund": "未使用的额度可在 24 小时内原路退回付款钱包，充值手续费不退。",
+    "pending": "正在等待链上确认。确认后余额会自动更新，你可以离开本页。",
+    "limit": "这笔充值会使余额超过 {max}（未完成的付款也计算在内）。"
+  },
   "Profile": {
     "title": "我的发布",
     "signInPrompt": "登录后查看你发布的智能体和技能。",
