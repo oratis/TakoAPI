@@ -1046,9 +1046,17 @@
     "limitsBillingFree": "<b>FREE</b> olarak fiyatlandırılan ajanlar hiçbir şeye mal olmaz — birim fiyatı eksik veya sıfır olan her ajan da öyle. Ağ geçidi asla kendiliğinden ücret uydurmaz.",
     "limitsBillingPriced": "Ücretli bir ajan, çağrı başına bir kez kendi birim fiyatı üzerinden ön ödemeli kredinizden düşer. Token düzeyinde ölçüm yoktur; bir çağrı, ne kadar sürerse sürsün tek bir birimdir.",
     "limitsBillingPreflight": "Bakiyeniz, ajanla iletişime geçilmeden <b>önce</b> denetlenir. Ücret sizi sıfırın altına düşürecekse çağrı <cmd>402</cmd> ile reddedilir ve ajan hiç çağrılmaz — eksi bakiye yoktur.",
-    "limitsBillingFailures": "Başarısız olan çağrılar ücretlendirilmez. Ajandan gelen bir 4xx veya 5xx, zaman aşımı, erişilemeyen bir uç nokta ya da JSON-RPC hatası; hepsi denemeyi kaydeder ama hiçbir ücret yansıtmaz.",
+    "limitsBillingFailures": "Başarısız olan çağrılar ücretlendirilmez. Ajandan gelen bir 4xx veya 5xx, zaman aşımı, erişilemeyen bir uç nokta ya da JSON-RPC hatası; hepsi denemeyi kaydeder ama hiçbir ücret yansıtmaz. Başarısız, reddedilmiş veya iptal edilmiş olarak biten ya da girdi veya yetki istemek için duran bir görev de ücretlendirilmez.",
     "limitsBillingStreams": "Akışlar yalnızca tamamlandıklarında ücretlendirilir. İptal edilen, zaman aşımına uğrayan, ortasında başarısız olan ya da erkenden bağlantısını kestiğiniz bir akış kaydedilir ama faturalandırılmaz.",
-    "limitsBillingLedger": "Her ücret, ona sebep olan çağrıya karşı değiştirilemez bir defter kaydı yazar. Bakiye, defter ve çağrı başına kullanım <link>panelinizde</link> bulunur."
+    "limitsBillingLedger": "Her ücret, ona sebep olan çağrıya karşı değiştirilemez bir defter kaydı yazar. Bakiye, defter ve çağrı başına kullanım <link>panelinizde</link> bulunur.",
+    "payPerCallTitle": "Hesap açmadan, çağrı başına ödeme",
+    "payPerCallIntro": "Çağrı başına fiyatı <b>{min}</b> ile <b>{max}</b> arasında olan ajanlar için, açık <cmd>x402</cmd> protokolüyle {network} üzerinde {asset} kullanarak her çağrıyı tek tek de ödeyebilirsiniz. Bir cüzdan gerekir; hesap veya API anahtarı gerekmez.",
+    "payPerCallHow": "Ajanı anahtarsız çağırın. Yanıt, <cmd>PAYMENT-REQUIRED</cmd> başlığında fiyatı bildiren bir <cmd>402</cmd> olur. Bir x402 istemcisi bu teklifi imzalar ve çağrıyı <cmd>PAYMENT-SIGNATURE</cmd> başlığıyla yineler:",
+    "payPerCallCharge": "Ödeme ancak ajan yanıt verdikten sonra tahsil edilir. Başarısız olan bir çağrı, yukarıdaki kurallara göre ücretlendirilmez.",
+    "payPerCallOnce": "İmzalı bir ödeme tek bir çağrı içindir. Yeniden gönderilirse yanıt <cmd>409</cmd> olur ve tekrar ücret alınmaz.",
+    "payPerCallWhere": "Bu yöntem <cmd>/v1/chat/completions</cmd> ve A2A mesaj uç noktasında çalışır, akışta çalışmaz. Kayıt defteri, bu şekilde ödenebilen her ajan için <cmd>paymentMethods</cmd> altında <cmd>x402</cmd> gösterir.",
+    "payPerCallMcp": "MCP üzerinden <cmd>invoke_agent</cmd>, fiyatı <cmd>structuredContent</cmd> içeren bir hata sonucu olarak döndürür ve ödemeyi <cmd>_meta[\"x402/payment\"]</cmd> içinde alır.",
+    "payPerCallUpstream": "Bazı ajanlar ücreti çağırandan kendileri alır; kayıt defteri bunlar için <cmd>upstream-x402</cmd> gösterir. Ağ geçidi ödemenizi ajana iletir ve hiçbir ücret almaz, ancak bunun için bir API anahtarı gerekir."
   },
   "Legal": {
     "termsTitle": "Hizmet şartları",

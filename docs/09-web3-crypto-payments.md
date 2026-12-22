@@ -287,19 +287,32 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 
 9B 与 9C 互不依赖。若首批付费 agent 的调用方主要是其他 agent，可以先做 9C。
 
-**配置**（全部进 Secret Manager，并在 `cloudbuild.yaml` 用 `--update-secrets` 绑定）：
+**9B–9D 进度（2026-12-22）**：代码已完成，默认关闭，未部署。其中的 SQL（入账、退款、x402 对账）要在真实 Postgres 上跑过测试才算完成。上线前还需要：
+
+- 依次应用迁移 `016_credit_hold`、`017_payment_rails`、`018_agent_payment_mode`，**再**部署代码。网关、账单页和 PayPal 充值都依赖新表和新列；
+- 用 `scripts/configure-catalog-schedules.py` 建立 `takoapi-payments` 和 `takoapi-x402-reconcile`（见 [06](06-cron-schedule.md)）；
+- 用自己的 Coinbase 账号在沙盒走通付款、过期、退款；在 Base Sepolia 完成一次真实的 x402 付款。本地测试用的是模拟服务，证明不了 Coinbase 一侧的行为。
+
+**配置**：密钥进 Secret Manager，其余为普通环境变量。先创建密钥再绑定到服务，绑定不存在的密钥会让部署失败。
 
 | 变量 | 用途 | 缺省行为 |
 |---|---|---|
-| `CDP_API_KEY_ID` / `CDP_API_KEY_SECRET` | Checkouts 与 facilitator 鉴权 | 不显示加密选项，与 `paypalConfigured()` 一致 |
-| `COINBASE_WEBHOOK_SECRET` | webhook 验签 | 拒绝所有 webhook |
-| `X402_ENABLED` | 总开关，可随时关闭 | 关 |
-| `X402_NETWORK` | `eip155:84532` 测试 / `eip155:8453` 生产 | 测试网 |
+| `TAKO_COUNTRY_HEADER` | 负载均衡写入的国家代码请求头名称 | 生产环境视为未知地区，**不提供任何加密支付** |
+| `TAKO_CRYPTO_BLOCKED_COUNTRIES` | 不提供加密支付的国家，逗号分隔 | `CN` |
+| `CDP_API_KEY_ID` / `CDP_API_KEY_SECRET`（密钥） | Checkouts 与 facilitator 鉴权 | 不显示加密充值；x402 只能用测试网 |
+| `COINBASE_WEBHOOK_SECRET`（密钥） | webhook 验签 | 拒绝所有 webhook，只靠对账补上 |
+| `COINBASE_CHECKOUTS_URL` | 改用沙盒 `https://business.coinbase.com/sandbox/api/v1/checkouts` | 正式环境 |
+| `TAKO_CRYPTO_TOPUP_PAUSED` | 停止新的加密充值，已开始的付款和退款照常完成 | 不暂停 |
+| `X402_ENABLED` | x402 总开关 | 关 |
 | `X402_PAY_TO` | 收款地址，使用 Coinbase Business 充值地址 | 不启用 |
+| `X402_NETWORK` | `eip155:84532` 测试 / `eip155:8453` 生产 | **测试网**。生产环境漏设等于用付费 agent 换没有价值的测试币，会记 WARNING |
+| `X402_FACILITATOR_URL` | 测试用 facilitator，主网下拒绝使用 | 有 CDP 密钥用 CDP，否则用公共测试服务 |
+| `X402_BASE_RPC_URL` / `X402_BASE_SEPOLIA_RPC_URL` | 对账读链用的节点 | 公共节点 |
+| `X402_BAZAAR_LISTING` | 允许 facilitator 把端点登记到公开目录 | 不登记 |
 
 测试网开发可以用公共 facilitator `https://x402.org/facilitator`（实测支持 Base Sepolia 的 `exact`），不需要任何账号。
 
-**回滚**：关闭 `X402_ENABLED` 或移除 CDP 凭据即可停止新付款。对账任务要继续运行，直到没有 `PENDING` 记录。
+**回滚**：设 `TAKO_CRYPTO_TOPUP_PAUSED=1` 停止新的加密充值，关闭 `X402_ENABLED` 停止 x402。**不要用移除 CDP 凭据的方式停用**，否则已开始的付款无法查证。两个对账任务要继续运行，直到没有未决付款。
 
 **监控**：`PENDING` 超过 30 分钟、金额不一致、webhook 验签失败、结算失败率超过 2%，四项告警。
 

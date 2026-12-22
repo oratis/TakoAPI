@@ -407,6 +407,12 @@ enum PricingModel {
   PER_TOKEN
 }
 
+// Who collects what a call to the agent costs.
+enum PaymentMode {
+  PLATFORM // us: credit, or x402 to our address (pricingModel, unitPriceUsd)
+  UPSTREAM_X402 // the agent itself; the gateway relays the payment and charges nothing
+}
+
 enum AgentKind {
   HOSTED // invokable agent with a live A2A endpoint
   PROJECT // open-source project (self-host); discovery-only
@@ -447,6 +453,7 @@ model Agent {
   pricingModel  PricingModel @default(FREE)
   unitPriceUsd  Decimal?     @db.Decimal(12, 6)
   byokSupported Boolean      @default(false)
+  paymentMode   PaymentMode  @default(PLATFORM)
 
   // Open-source project (kind = PROJECT)
   githubUrl String?
@@ -742,7 +749,7 @@ model X402Payment {
   id           String      @id @default(cuid())
   network      String // CAIP-2
   asset        String // token contract address
-  payer        String
+  payer        String // hex values are stored in lower case, or one payment could be claimed under two spellings
   nonce        String
   payTo        String
   amountUsd    Decimal     @db.Decimal(14, 6)
@@ -752,6 +759,7 @@ model X402Payment {
   txHash       String?
   errorReason  String?
   status       X402Status  @default(CLAIMED)
+  validBefore  DateTime // once the chain is past this, an unused authorization can never be spent
   createdAt    DateTime    @default(now())
   settledAt    DateTime?
   agent        Agent       @relation(fields: [agentId], references: [id])

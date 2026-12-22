@@ -10,6 +10,7 @@ import { submitAgentSchema } from "@/lib/schemas";
 import { withRequestLog } from "@/lib/requestLog";
 import { fetchAgentCard, AgentCardError, type ParsedAgentCard } from "@/lib/agentcard";
 import { classifyScenarios, isScenarioSlug } from "@/lib/scenarios";
+import { paymentModeFor } from "@/lib/x402/upstream";
 
 // A colliding slug used to get `Date.now().toString(36)` appended, so the second
 // "Weather Oracle" was published at `weather-oracle-m4k2p1` — a URL nobody can
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
     let cardUrl: string | null = input.cardUrl?.trim() || null;
     let streaming = false;
     let pushNotify = false;
+    let chargesX402 = false;
     let securitySchemes: ParsedAgentCard["securitySchemes"] = null;
     let cardSkills: ParsedAgentCard["skills"] = [];
 
@@ -70,6 +72,7 @@ export async function POST(req: NextRequest) {
         cardUrl = card.cardUrl;
         streaming = card.streaming;
         pushNotify = card.pushNotify;
+        chargesX402 = card.chargesX402;
         securitySchemes = card.securitySchemes;
         cardSkills = card.skills;
       } catch (e) {
@@ -132,6 +135,7 @@ export async function POST(req: NextRequest) {
       cardFetchedAt: input.cardUrl ? new Date() : null,
       homepage: input.homepage || null,
       pricingModel: input.pricingModel || "FREE",
+      paymentMode: paymentModeFor({ chargesX402 }, input.pricingModel || "FREE"),
       unitPriceUsd: input.unitPriceUsd ?? null,
       scenarios,
       skills: cardSkills.length

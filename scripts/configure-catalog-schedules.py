@@ -20,6 +20,7 @@ HTTP_JOBS = [
     ("takoapi-ingestion-health", "15 */6 * * *", "ingestion-health", "GET"),
     ("takoapi-ledger-reconcile", "0 4 * * *", "ledger-reconcile", "GET"),
     ("takoapi-payments", "*/10 * * * *", "payments", "GET"),
+    ("takoapi-x402-reconcile", "*/5 * * * *", "x402-reconcile", "GET"),
 ]
 RUN_JOBS = [("takoapi-daily-sync", "0 3 * * *"), ("takoapi-github-skills", "0 5 * * *")]
 

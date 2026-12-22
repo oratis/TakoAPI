@@ -19,11 +19,13 @@ import {
   MCP_TOOLS,
   MCP_URL,
   OPENAI_ERROR_SAMPLE,
+  PAY_PER_CALL_SAMPLE,
   RATE_LIMIT_SAMPLE,
   mcpRegisterSamples,
   type DocsSectionId,
   type Endpoint,
 } from "@/lib/docs-content";
+import PayPerCall from "./PayPerCall";
 
 // Single-page API reference. Deliberately one static server-rendered document
 // rather than a per-endpoint route tree: the whole surface is seven sections, and
@@ -625,6 +627,10 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
                   <li>{t.rich("limitsBillingLedger", { ...richTags, link: (chunks) => <DocLink href="/dashboard">{chunks}</DocLink> })}</li>
                 </ul>
               </div>
+
+              {/* Never on the Chinese page: crypto payments may not be promoted there,
+                  wherever the reader is (docs/09-web3-crypto-payments.md §7). */}
+              {locale !== "zh" && <PayPerCall sample={<CodeBlock code={PAY_PER_CALL_SAMPLE} />} />}
             </Section>
           </div>
         </div>

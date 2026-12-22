@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
+import { buildMessage, messageBodySchema } from "@/app/v1/a2aMessage";
 import {
   computeBilledUsd,
   describeBalance,
@@ -12,6 +13,9 @@ import {
   settleInvocation,
   startInvocation,
 } from "@/lib/billing";
+import { x402Offer } from "@/lib/x402/config";
+import { streamingNotPayable, x402IpLimit, x402Request } from "@/lib/x402/gateway";
+import { asCharged, paymentRelay, paymentTerms } from "@/lib/x402/upstream";
 
 // Streaming gateway — A2A message/stream passthrough over SSE.
 // Note: behind a Global HTTPS LB + serverless NEG, SSE can be throttled; prefer
@@ -58,36 +62,56 @@ export async function POST(
 ) {
   const { slug } = await params;
 
-  const keyRecord = await authenticateApiKey(
-    req.headers.get("authorization") || req.headers.get("x-api-key")
-  );
-  if (!keyRecord) {
+  const suppliedKey = req.headers.get("authorization") || req.headers.get("x-api-key");
+  const keyRecord = await authenticateApiKey(suppliedKey);
+  const unauthenticated = () => {
     logGatewayRejection({ route: ROUTE, reason: "unauthenticated", status: 401, agentSlug: slug });
     return Response.json({ error: "Invalid or missing API key" }, { status: 401 });
-  }
+  };
+  const x402 = x402Request(req.headers);
+  // A key that does not work is told so, rather than being told how else to pay.
+  if (!keyRecord && (!x402 || (suppliedKey && !x402.signature))) return unauthenticated();
 
-  const rl = await checkRateLimit(req, {
-    key: `gw:${keyRecord.id}`,
-    windowMs: 60_000,
-    max: gatewayRateLimit(keyRecord),
-    perIp: false,
-  });
+  const rl = keyRecord
+    ? await checkRateLimit(req, {
+        key: `gw:${keyRecord.id}`,
+        windowMs: 60_000,
+        max: gatewayRateLimit(keyRecord),
+        perIp: false,
+      })
+    : await x402IpLimit(req);
   if (!rl.ok) {
     logGatewayRejection({
       route: ROUTE,
       reason: "rate_limited",
       status: 429,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
+      apiKeyId: keyRecord?.id,
+      userId: keyRecord?.userId,
       agentSlug: slug,
     });
     return rateLimitResponse(rl.retryAfterMs);
   }
 
-  const agent = await prisma.agent.findFirst({
+  const row = await prisma.agent.findFirst({
     where: { slug, status: "APPROVED" },
-    select: { id: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
+    select: {
+      id: true,
+      slug: true,
+      endpointUrl: true,
+      pricingModel: true,
+      unitPriceUsd: true,
+      paymentMode: true,
+    },
   });
+  const agent = row && asCharged(row);
+  const offer = agent && x402 && x402Offer(x402.config, agent, "message");
+  // One payment buys one answer that is either good or not charged. A stream is neither
+  // until it is over, by which time the caller has it. So only a key gets past this point.
+  if (offer && (!keyRecord || x402?.signature)) {
+    const { status, error, detail, headers } = streamingNotPayable(slug);
+    return Response.json({ error, detail }, { status, headers });
+  }
+  if (!keyRecord) return unauthenticated();
   if (!agent) return Response.json({ error: "Agent not found" }, { status: 404 });
   if (!agent.endpointUrl) {
     return Response.json(
@@ -103,12 +127,17 @@ export async function POST(
       : typeof body?.message === "string"
         ? body.message
         : "";
+  // This route has only ever forwarded text. An agent that charges for itself is paid in the
+  // metadata of a message that names its task, so it gets the message as the caller wrote it.
+  const relay = paymentRelay(agent, req.headers);
+  const whole = relay.open ? messageBodySchema.safeParse(body) : null;
+  const message = whole?.success ? buildMessage(whole.data) : null;
 
   const rpc = {
     jsonrpc: "2.0",
     id: newRpcId(),
     method: "message/stream",
-    params: { message: { role: "user", parts: [{ kind: "text", text }] } },
+    params: { message: message ?? { role: "user", parts: [{ kind: "text", text }] } },
   };
 
   // Reserve the price before the (billable) upstream call, so concurrent calls cannot all
@@ -166,7 +195,7 @@ export async function POST(
   try {
     upstream = await fetch(agent.endpointUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      headers: { ...relay.request, "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(rpc),
       signal: ctrl.signal,
     });
@@ -180,6 +209,20 @@ export async function POST(
       billedUsd: 0,
     });
     return Response.json({ error: "Agent unreachable" }, { status: 502 });
+  }
+
+  const relayed = relay.response(upstream);
+  if (relay.open && upstream.status === 402) {
+    const terms = paymentTerms(await upstream.json().catch(() => null));
+    clearTimeout(timer);
+    await meterInvocation({
+      ...meterBase,
+      status: 402,
+      latencyMs: Date.now() - started,
+      errorCode: "UPSTREAM_PAYMENT_REQUIRED",
+      billedUsd: 0,
+    });
+    return Response.json(terms, { status: 402, headers: relayed });
   }
 
   // Upstream answered but there is nothing to stream — record the failure and bill
@@ -313,6 +356,7 @@ export async function POST(
   return new Response(out, {
     status: upstream.status,
     headers: {
+      ...relayed,
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",

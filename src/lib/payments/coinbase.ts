@@ -1,12 +1,6 @@
-import {
-  createHmac,
-  createPrivateKey,
-  randomBytes,
-  sign,
-  timingSafeEqual,
-  type KeyObject,
-} from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { cdpJwt } from "@/lib/cdpJwt";
 import { errorText } from "@/lib/payments/log";
 
 // Coinbase Business Checkouts client. Server-side only. Endpoints, fields and status names
@@ -88,55 +82,15 @@ const checkoutSchema = z.object({
 export type CoinbaseRefund = z.infer<typeof refundSchema>;
 export type Checkout = z.infer<typeof checkoutSchema>;
 
-const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-
 /**
- * CDP secrets come in two forms: Ed25519 (the default) as base64 of the 32-byte seed
- * followed by the 32-byte public key, or a legacy ECDSA key in PEM, often pasted into an
- * environment variable with literal `\n`.
- * https://docs.cdp.coinbase.com/get-started/authentication/jwt-authentication
- */
-function signingKey(secret: string): { alg: "EdDSA" | "ES256"; key: KeyObject } {
-  if (secret.includes("-----BEGIN")) {
-    return { alg: "ES256", key: createPrivateKey(secret.replace(/\\n/g, "\n")) };
-  }
-  const raw = Buffer.from(secret, "base64");
-  if (raw.length !== 64) throw new Error("not a PEM key and not a 64-byte Ed25519 key");
-  const jwk = {
-    kty: "OKP",
-    crv: "Ed25519",
-    d: raw.subarray(0, 32).toString("base64url"),
-    x: raw.subarray(32).toString("base64url"),
-  };
-  return { alg: "EdDSA", key: createPrivateKey({ key: jwk, format: "jwk" }) };
-}
-
-/**
- * Bearer token for exactly one request: it names the method, host and path, lives for two
- * minutes, and may not be reused.
+ * Bearer token for exactly one request.
  * https://docs.cdp.coinbase.com/coinbase-business/authentication-authorization/api-key-authentication
  */
 function bearerToken(method: string, url: URL): string {
-  const id = process.env.CDP_API_KEY_ID;
-  const secret = process.env.CDP_API_KEY_SECRET;
-  if (!id || !secret) throw new Error("not configured");
-  const { alg, key } = signingKey(secret);
-  const now = Math.floor(Date.now() / 1000);
-  const header = { alg, typ: "JWT", kid: id, nonce: randomBytes(16).toString("hex") };
-  const claims = {
-    sub: id,
-    iss: "cdp",
-    nbf: now,
-    exp: now + 120,
-    uri: `${method} ${url.host}${url.pathname}`,
-  };
-  const unsigned = `${base64url(header)}.${base64url(claims)}`;
-  // JWS wants the raw r||s pair for ES256; Node's default is DER. Ed25519 ignores both.
-  const signature =
-    alg === "EdDSA"
-      ? sign(null, Buffer.from(unsigned), key)
-      : sign("sha256", Buffer.from(unsigned), { key, dsaEncoding: "ieee-p1363" });
-  return `${unsigned}.${signature.toString("base64url")}`;
+  const keyId = process.env.CDP_API_KEY_ID;
+  const keySecret = process.env.CDP_API_KEY_SECRET;
+  if (!keyId || !keySecret) throw new Error("not configured");
+  return cdpJwt({ keyId, keySecret }, { uri: `${method} ${url.host}${url.pathname}` });
 }
 
 async function call<T>(

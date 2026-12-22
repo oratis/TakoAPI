@@ -153,6 +153,7 @@ describe.skipIf(!url)("ledger against Postgres", () => {
           payTo: "0x2",
           amountUsd: 0.02,
           agentId,
+          validBefore: new Date(),
           invocationId: onChain.id,
         },
       });

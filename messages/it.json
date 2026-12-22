@@ -1046,9 +1046,17 @@
     "limitsBillingFree": "Gli agenti con prezzo <b>FREE</b> non costano nulla — e nemmeno quelli il cui prezzo unitario manca o è zero. Il gateway non inventa mai un addebito.",
     "limitsBillingPriced": "Un agente a pagamento addebita il tuo credito prepagato al suo prezzo unitario, una volta per chiamata. Non c'è misurazione a livello di token, quindi una chiamata vale un'unità per quanto a lungo duri.",
     "limitsBillingPreflight": "Il saldo viene controllato <b>prima</b> di contattare l'agente. Se l'addebito ti portasse sotto zero la chiamata viene rifiutata con un <cmd>402</cmd> e l'agente non viene mai invocato: non esiste scoperto.",
-    "limitsBillingFailures": "Le chiamate non riuscite non vengono addebitate. Un 4xx o 5xx dall'agente, un timeout, un endpoint irraggiungibile o un errore JSON-RPC registrano il tentativo e non fatturano nulla.",
+    "limitsBillingFailures": "Le chiamate non riuscite non vengono addebitate. Un 4xx o 5xx dall'agente, un timeout, un endpoint irraggiungibile o un errore JSON-RPC registrano il tentativo e non fatturano nulla. Non viene addebitata nemmeno un'attività che termina come non riuscita, rifiutata o annullata, o che si ferma per chiedere un input o un'autorizzazione.",
     "limitsBillingStreams": "Gli stream vengono addebitati solo quando si completano. Uno stream interrotto, andato in timeout, fallito a metà o da cui ti disconnetti in anticipo viene registrato ma non fatturato.",
-    "limitsBillingLedger": "Ogni addebito scrive una voce di registro immutabile associata all'invocazione che l'ha generata. Saldo, registro e utilizzo per chiamata sono tutti nella tua <link>dashboard</link>."
+    "limitsBillingLedger": "Ogni addebito scrive una voce di registro immutabile associata all'invocazione che l'ha generata. Saldo, registro e utilizzo per chiamata sono tutti nella tua <link>dashboard</link>.",
+    "payPerCallTitle": "Paga per chiamata, senza account",
+    "payPerCallIntro": "Gli agenti con un prezzo da <b>{min}</b> a <b>{max}</b> per chiamata si possono pagare anche una chiamata alla volta, in {asset} su {network}, con il protocollo aperto <cmd>x402</cmd>. Serve un wallet, ma nessun account e nessuna chiave API.",
+    "payPerCallHow": "Chiama l'agente senza chiave. La risposta è un <cmd>402</cmd> il cui header <cmd>PAYMENT-REQUIRED</cmd> indica il prezzo. Un client x402 firma l'offerta e ripete la chiamata con l'header <cmd>PAYMENT-SIGNATURE</cmd>:",
+    "payPerCallCharge": "Il pagamento viene regolato solo dopo che l'agente ha risposto. Una chiamata non riuscita non viene addebitata, secondo le stesse regole indicate sopra.",
+    "payPerCallOnce": "Un pagamento firmato vale per una chiamata. Se viene inviato di nuovo, la risposta è un <cmd>409</cmd> e non c'è un secondo addebito.",
+    "payPerCallWhere": "Funziona con <cmd>/v1/chat/completions</cmd> e con l'endpoint dei messaggi A2A, ma non in streaming. Il registro riporta <cmd>x402</cmd> in <cmd>paymentMethods</cmd> per ogni agente pagabile in questo modo.",
+    "payPerCallMcp": "Tramite MCP, <cmd>invoke_agent</cmd> restituisce il prezzo come risultato di errore con <cmd>structuredContent</cmd> e riceve il pagamento in <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Alcuni agenti fanno pagare direttamente chi li chiama; il registro li indica con <cmd>upstream-x402</cmd>. Il gateway inoltra il pagamento all'agente e non addebita nulla, ma in questo caso serve una chiave API."
   },
   "Legal": {
     "termsTitle": "Termini di servizio",

@@ -51,6 +51,7 @@ CREATE TABLE "X402Payment" (
     "txHash" TEXT,
     "errorReason" TEXT,
     "status" "X402Status" NOT NULL DEFAULT 'CLAIMED',
+    "validBefore" TIMESTAMP(3) NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "settledAt" TIMESTAMP(3),
 

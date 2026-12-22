@@ -1046,9 +1046,17 @@
     "limitsBillingFree": "Agenten mit dem Preis <b>FREE</b> kosten nichts — ebenso jeder Agent, dessen Stückpreis fehlt oder null ist. Das Gateway erfindet nie eine Gebühr.",
     "limitsBillingPriced": "Ein kostenpflichtiger Agent belastet dein vorausbezahltes Guthaben einmal pro Aufruf mit seinem Stückpreis. Es gibt keine Abrechnung auf Token-Ebene — ein Aufruf ist eine Einheit, egal wie lange er läuft.",
     "limitsBillingPreflight": "Dein Saldo wird geprüft, <b>bevor</b> der Agent kontaktiert wird. Würde die Gebühr dich unter null bringen, wird der Aufruf mit einem <cmd>402</cmd> abgelehnt und der Agent nie aufgerufen — es gibt keine Überziehung.",
-    "limitsBillingFailures": "Fehlgeschlagene Aufrufe werden nicht abgerechnet. Ein 4xx oder 5xx vom Agenten, ein Timeout, ein nicht erreichbarer Endpunkt oder ein JSON-RPC-Fehler halten den Versuch fest und kosten nichts.",
+    "limitsBillingFailures": "Fehlgeschlagene Aufrufe werden nicht abgerechnet. Ein 4xx oder 5xx vom Agenten, ein Timeout, ein nicht erreichbarer Endpunkt oder ein JSON-RPC-Fehler halten den Versuch fest und kosten nichts. Auch eine Aufgabe, die als fehlgeschlagen, abgelehnt oder abgebrochen endet oder anhält, um nach Eingaben oder einer Autorisierung zu fragen, wird nicht abgerechnet.",
     "limitsBillingStreams": "Streams werden nur abgerechnet, wenn sie vollständig durchlaufen. Ein Stream, der abbricht, in einen Timeout läuft, mittendrin fehlschlägt oder den du früh trennst, wird erfasst und nicht abgerechnet.",
-    "limitsBillingLedger": "Jede Gebühr schreibt einen unveränderlichen Ledger-Eintrag zum verursachenden Aufruf. Saldo, Ledger und die Nutzung pro Aufruf findest du in deinem <link>Dashboard</link>."
+    "limitsBillingLedger": "Jede Gebühr schreibt einen unveränderlichen Ledger-Eintrag zum verursachenden Aufruf. Saldo, Ledger und die Nutzung pro Aufruf findest du in deinem <link>Dashboard</link>.",
+    "payPerCallTitle": "Pro Aufruf bezahlen, ohne Konto",
+    "payPerCallIntro": "Agenten, deren Aufruf zwischen <b>{min}</b> und <b>{max}</b> kostet, lassen sich auch einzeln pro Aufruf bezahlen: in {asset} auf {network}, über das offene Protokoll <cmd>x402</cmd>. Du brauchst eine Wallet, aber weder Konto noch API-Schlüssel.",
+    "payPerCallHow": "Rufe den Agenten ohne Schlüssel auf. Die Antwort ist ein <cmd>402</cmd>, dessen Header <cmd>PAYMENT-REQUIRED</cmd> den Preis nennt. Ein x402-Client signiert dieses Angebot und wiederholt den Aufruf mit dem Header <cmd>PAYMENT-SIGNATURE</cmd>:",
+    "payPerCallCharge": "Die Zahlung wird erst ausgeführt, nachdem der Agent geantwortet hat. Ein fehlgeschlagener Aufruf wird nicht abgerechnet; es gelten dieselben Regeln wie oben.",
+    "payPerCallOnce": "Eine signierte Zahlung gilt für einen Aufruf. Wird sie erneut gesendet, ist die Antwort ein <cmd>409</cmd>, und es wird nichts noch einmal berechnet.",
+    "payPerCallWhere": "Das funktioniert mit <cmd>/v1/chat/completions</cmd> und dem A2A-Message-Endpunkt, nicht aber beim Streaming. Die Registry führt <cmd>x402</cmd> unter <cmd>paymentMethods</cmd> bei jedem Agenten auf, der sich so bezahlen lässt.",
+    "payPerCallMcp": "Über MCP gibt <cmd>invoke_agent</cmd> den Preis als Fehlerergebnis mit <cmd>structuredContent</cmd> zurück und nimmt die Zahlung in <cmd>_meta[\"x402/payment\"]</cmd> entgegen.",
+    "payPerCallUpstream": "Manche Agenten rechnen selbst mit dem Aufrufer ab; die Registry führt bei ihnen <cmd>upstream-x402</cmd> auf. Das Gateway reicht deine Zahlung an den Agenten weiter und berechnet nichts, du brauchst dafür aber einen API-Schlüssel."
   },
   "Legal": {
     "termsTitle": "Nutzungsbedingungen",

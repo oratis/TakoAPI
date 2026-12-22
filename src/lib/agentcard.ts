@@ -34,6 +34,8 @@ const AgentCardSchema = z.object({
     .object({
       streaming: z.boolean().optional(),
       pushNotifications: z.boolean().optional(),
+      // Only looked through for one entry, so nothing in here makes a card invalid.
+      extensions: z.array(z.unknown()).optional().catch(undefined),
     })
     .partial()
     .optional(),
@@ -48,6 +50,8 @@ export type ParsedAgentCard = {
   cardUrl: string;
   streaming: boolean;
   pushNotify: boolean;
+  /** The agent charges its callers itself, with x402. */
+  chargesX402: boolean;
   securitySchemes: unknown | null;
   skills: {
     skillKey: string;
@@ -157,6 +161,17 @@ function candidateUrls(input: string): string[] {
   return [base + WELL_KNOWN, base + WELL_KNOWN_LEGACY];
 }
 
+/**
+ * Whether the card declares the a2a-x402 extension. Matched by repository name: its versions
+ * have been published under two organisations and with two shapes of URI.
+ */
+function declaresX402(extensions: unknown[] | undefined): boolean {
+  return (extensions ?? []).some((extension) => {
+    const uri = (extension as { uri?: unknown } | null)?.uri;
+    return typeof uri === "string" && /^https:\/\/github\.com\/[^/]+\/a2a-x402(\/|$)/i.test(uri);
+  });
+}
+
 function normalize(card: z.infer<typeof AgentCardSchema>, cardUrl: string): ParsedAgentCard {
   return {
     name: card.name,
@@ -165,6 +180,7 @@ function normalize(card: z.infer<typeof AgentCardSchema>, cardUrl: string): Pars
     cardUrl,
     streaming: !!card.capabilities?.streaming,
     pushNotify: !!card.capabilities?.pushNotifications,
+    chargesX402: declaresX402(card.capabilities?.extensions),
     securitySchemes: card.securitySchemes ?? null,
     skills: (card.skills ?? []).map((s) => ({
       skillKey: s.id,

@@ -15,6 +15,19 @@ import {
   settleInvocation,
   startInvocation,
 } from "@/lib/billing";
+import { x402Offer } from "@/lib/x402/config";
+import {
+  finishPayment,
+  paymentRequired,
+  paymentRequiredHeaders,
+  streamingNotPayable,
+  takePayment,
+  x402IpLimit,
+  x402Request,
+  type ClaimedPayment,
+  type Refusal,
+} from "@/lib/x402/gateway";
+import { asCharged, asksForPayment, paymentRelay, type PaymentRelay } from "@/lib/x402/upstream";
 
 // OpenAI-compatible shim: point any OpenAI SDK at this base URL and set
 // `model` to an agent slug. Low-friction on-ramp to the gateway.
@@ -56,12 +69,32 @@ function openaiError(
   message: string,
   type: string,
   status: number,
-  extra: { param?: string | null; code?: string | null } = {}
+  extra: { param?: string | null; code?: string | null; headers?: Record<string, string> } = {}
 ) {
   return NextResponse.json(
     { error: { message, type, param: extra.param ?? null, code: extra.code ?? null } },
-    { status }
+    { status, headers: extra.headers }
   );
+}
+
+/** An x402 refusal in OpenAI's envelope. */
+function paymentError({ status, error, detail, headers }: Refusal) {
+  const type = status === 429 ? "rate_limit_error" : status === 503 ? "server_error" : "payment_error";
+  return openaiError(detail, type, status, { code: error.toLowerCase().replace(/ /g, "_"), headers });
+}
+
+/**
+ * The agent wants to be paid by the caller. Its terms fit this API only as a header; an agent
+ * that puts them in the task, as a2a-x402 does, can be paid through the A2A route alone.
+ */
+function upstreamPaymentError(slug: string, headers: Record<string, string>) {
+  const how = headers["payment-required"]
+    ? "Its terms are in the PAYMENT-REQUIRED header."
+    : `Use POST /v1/agents/${slug}/message to see its terms and pay.`;
+  return openaiError(`'${slug}' charges its callers itself. ${how}`, "payment_error", 402, {
+    code: "payment_required",
+    headers,
+  });
 }
 
 function invalidRequest(message: string, param: string | null = null) {
@@ -183,10 +216,14 @@ type GatewayContext = {
   slug: string;
   message: Record<string, unknown>;
   agent: { id: string; endpointUrl: string; pricingModel: PricingModel; unitPriceUsd: unknown };
-  apiKeyId: string;
-  userId: string;
+  apiKeyId: string | null;
+  userId: string | null;
   /** Credit reserved for this call; every path must hand it to a metering function. */
   holdId: string | null;
+  /** The x402 payment for this call, instead of credit. Never set for a stream. */
+  payment: ClaimedPayment | null;
+  /** What to carry between the caller and an agent that charges for itself. */
+  relay: PaymentRelay;
   /** Aborts when the caller disconnects. */
   signal: AbortSignal;
 };
@@ -223,7 +260,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   try {
     upstream = await fetch(ctx.agent.endpointUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      headers: { ...ctx.relay.request, "Content-Type": "application/json", Accept: "text/event-stream" },
       body: JSON.stringify(rpc),
       signal: abort.signal,
     });
@@ -237,6 +274,20 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       billedUsd: 0,
     });
     return openaiError("Agent unreachable", "upstream_error", 502);
+  }
+
+  const relayed = ctx.relay.response(upstream);
+  if (ctx.relay.open && upstream.status === 402) {
+    clearTimeout(timer);
+    upstream.body?.cancel().catch(() => {});
+    await meterInvocation({
+      ...meterBase,
+      status: 402,
+      latencyMs: Date.now() - started,
+      errorCode: "UPSTREAM_PAYMENT_REQUIRED",
+      billedUsd: 0,
+    });
+    return upstreamPaymentError(ctx.slug, relayed);
   }
 
   // An OpenAI client cannot read an error out of a stream it never gets, so a failed or
@@ -422,6 +473,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   return new Response(out, {
     status: 200,
     headers: {
+      ...relayed,
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
@@ -443,20 +495,26 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
   let errorCode: string | null = null;
   let taskState: string | null = null;
   let replyText = "";
+  let relayed: Record<string, string> = {};
+  let paymentDue = false;
 
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
   try {
     const res = await fetch(ctx.agent.endpointUrl, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { ...ctx.relay.request, "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(rpc),
       signal: abort.signal,
     });
     status = res.status;
+    relayed = ctx.relay.response(res);
     const envelope = obj(await res.json().catch(() => null));
     const result = obj(envelope?.result);
-    if (!envelope) {
+    paymentDue = ctx.relay.open && (status === 402 || asksForPayment(result));
+    if (paymentDue) {
+      errorCode = "UPSTREAM_PAYMENT_REQUIRED";
+    } else if (!envelope) {
       // No parseable JSON-RPC envelope at all: the agent sent HTML, an empty body,
       // or the 30-second abort landed while the body was being read. `res.json()`
       // rejects and the catch below swallows it, so without this branch `status`
@@ -488,10 +546,8 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
 
   // Billed calls are awaited before responding — see debitInvocation() for why a
   // fire-and-forget debit is not guaranteed to run on Cloud Run.
-  const billedUsd = isBillableOutcome({ status, errorCode, taskState })
-    ? computeBilledUsd(ctx.agent.pricingModel, ctx.agent.unitPriceUsd)
-    : 0;
-  const meter = {
+  const billable = isBillableOutcome({ status, errorCode, taskState });
+  const call = {
     apiKeyId: ctx.apiKeyId,
     userId: ctx.userId,
     agentId: ctx.agent.id,
@@ -500,14 +556,23 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
     latencyMs,
     taskState,
     errorCode,
-    billedUsd,
-    holdId: ctx.holdId,
   };
-  if (billedUsd > 0) {
-    await debitInvocation(meter);
+  let headers = relayed;
+  if (ctx.payment) {
+    const paid = await finishPayment(ctx.payment, call, billable);
+    if (!paid.ok) return paymentError(paid.refusal);
+    headers = paid.headers;
   } else {
-    await meterInvocation(meter);
+    const billedUsd = billable ? computeBilledUsd(ctx.agent.pricingModel, ctx.agent.unitPriceUsd) : 0;
+    const meter = { ...call, billedUsd, holdId: ctx.holdId };
+    if (billedUsd > 0) {
+      await debitInvocation(meter);
+    } else {
+      await meterInvocation(meter);
+    }
   }
+
+  if (paymentDue) return upstreamPaymentError(ctx.slug, relayed);
 
   // `|| status >= 400`: an upstream 4xx/5xx whose body happened to parse as a result
   // envelope used to be relayed to the caller as HTTP 200 with an empty completion,
@@ -519,55 +584,66 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
         ? "Agent unreachable"
         : "Agent returned an error",
       "upstream_error",
-      502
+      502,
+      { headers }
     );
   }
 
-  return NextResponse.json({
-    id: `chatcmpl_${newRpcId()}`,
-    object: "chat.completion",
-    created: Math.floor(Date.now() / 1000),
-    model: ctx.slug,
-    choices: [
-      {
-        index: 0,
-        message: { role: "assistant", content: replyText },
-        logprobs: null,
-        finish_reason: "stop",
-      },
-    ],
-    usage: ZERO_USAGE,
-  });
+  return NextResponse.json(
+    {
+      id: `chatcmpl_${newRpcId()}`,
+      object: "chat.completion",
+      created: Math.floor(Date.now() / 1000),
+      model: ctx.slug,
+      choices: [
+        {
+          index: 0,
+          message: { role: "assistant", content: replyText },
+          logprobs: null,
+          finish_reason: "stop",
+        },
+      ],
+      usage: ZERO_USAGE,
+    },
+    { headers }
+  );
 }
 
 export async function POST(req: NextRequest) {
-  const keyRecord = await authenticateApiKey(
-    req.headers.get("authorization") || req.headers.get("x-api-key")
-  );
-  if (!keyRecord) {
+  const suppliedKey = req.headers.get("authorization") || req.headers.get("x-api-key");
+  const keyRecord = await authenticateApiKey(suppliedKey);
+  const unauthenticated = () => {
     logGatewayRejection({ route: ROUTE, reason: "unauthenticated", status: 401 });
     return openaiError("Invalid or missing API key", "authentication_error", 401);
-  }
+  };
+  const x402 = x402Request(req.headers);
+  // A key that does not work is told so, rather than being asked for money instead.
+  if (!keyRecord && (!x402 || (suppliedKey && !x402.signature))) return unauthenticated();
 
-  const rl = await checkRateLimit(req, {
-    key: `gw:${keyRecord.id}`,
-    windowMs: 60_000,
-    max: gatewayRateLimit(keyRecord),
-    perIp: false,
-  });
+  const rl = keyRecord
+    ? await checkRateLimit(req, {
+        key: `gw:${keyRecord.id}`,
+        windowMs: 60_000,
+        max: gatewayRateLimit(keyRecord),
+        perIp: false,
+      })
+    : await x402IpLimit(req);
   if (!rl.ok) {
     logGatewayRejection({
       route: ROUTE,
       reason: "rate_limited",
       status: 429,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
+      apiKeyId: keyRecord?.id,
+      userId: keyRecord?.userId,
     });
     return rateLimitResponse(rl.retryAfterMs);
   }
 
   const raw = await req.json().catch(() => null);
   const parsed = chatCompletionSchema.safeParse(raw);
+  // The agent is named in the body, so a keyless request without a readable one is not
+  // asking for anything that has a price.
+  if (!parsed.success && !keyRecord && !x402?.signature) return unauthenticated();
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const param = issue.path.join(".");
@@ -585,10 +661,27 @@ export async function POST(req: NextRequest) {
     return invalidRequest("No message content to send to the agent", "messages");
   }
 
-  const agent = await prisma.agent.findFirst({
+  const row = await prisma.agent.findFirst({
     where: { slug, status: "APPROVED" },
-    select: { id: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
+    select: {
+      id: true,
+      slug: true,
+      endpointUrl: true,
+      pricingModel: true,
+      unitPriceUsd: true,
+      paymentMode: true,
+    },
   });
+  const agent = row && asCharged(row);
+  const offer = agent && x402 && x402Offer(x402.config, agent, "chat");
+  // One payment buys one answer that is either good or not charged. A stream is neither
+  // until it is over, by which time the caller has it.
+  if (offer && stream && (!keyRecord || x402?.signature)) return paymentError(streamingNotPayable(slug));
+  const paying = offer && x402?.signature ? { offer, signature: x402.signature } : null;
+  // Past this line there is a key or a payment. `reserveCredit` does not refuse a call that
+  // belongs to nobody, so nothing further down would. Free agents still need a key, which is
+  // what limits their use.
+  if (!keyRecord && !paying) return offer ? paymentError(paymentRequired(offer)) : unauthenticated();
   if (!agent) {
     return openaiError(`Unknown agent '${slug}'`, "invalid_request_error", 404, { param: "model" });
   }
@@ -601,23 +694,33 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Reserve the price before the (billable) upstream call, so concurrent calls cannot all
-  // spend the same balance. FREE/unpriced agents pass through. Last step before the call:
-  // a return between here and the handlers below would strand the reservation.
-  const credit = await reserveCredit(
-    keyRecord.userId,
-    agent.pricingModel,
-    agent.unitPriceUsd,
-    stream ? STREAM_TIMEOUT_MS : TIMEOUT_MS
-  );
+  // Either claim the caller's payment or reserve the price from their credit, never both.
+  // Last step before the (billable) upstream call: a return between here and the handlers
+  // below would use the payment up, or strand the reservation, for nothing.
+  const userId = keyRecord?.userId ?? null;
+  const taken =
+    paying &&
+    (await takePayment(req, paying.offer, paying.signature, { userId, upstreamTimeoutMs: TIMEOUT_MS }));
+  if (taken && !taken.ok) return paymentError(taken.refusal);
+
+  // Reserved up front so that concurrent calls cannot all spend the same balance.
+  // FREE/unpriced agents pass through.
+  const credit = taken
+    ? { ok: true as const, holdId: null }
+    : await reserveCredit(
+        userId,
+        agent.pricingModel,
+        agent.unitPriceUsd,
+        stream ? STREAM_TIMEOUT_MS : TIMEOUT_MS
+      );
   if (!credit.ok) {
     const insufficient = credit.reason === "insufficient_credit";
     logGatewayRejection({
       route: ROUTE,
       reason: credit.reason,
       status: insufficient ? 402 : 503,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
+      apiKeyId: keyRecord?.id,
+      userId,
       agentSlug: slug,
       requiredUsd: credit.requiredUsd,
       ...(insufficient ? { balanceUsd: credit.balanceUsd, heldUsd: credit.heldUsd } : {}),
@@ -633,7 +736,11 @@ export async function POST(req: NextRequest) {
       `Insufficient credit: '${slug}' costs $${credit.requiredUsd} per call but your balance is ${describeBalance(credit)}. Add credit to continue.`,
       "insufficient_quota",
       402,
-      { code: "insufficient_quota" }
+      {
+        code: "insufficient_quota",
+        // Not for a stream, which the payment could not be used for.
+        headers: offer && !stream ? paymentRequiredHeaders(offer) : undefined,
+      }
     );
   }
 
@@ -642,9 +749,11 @@ export async function POST(req: NextRequest) {
     // A2A requires a client-generated id on every Message; `kind` is its discriminator.
     message: { kind: "message", messageId: newRpcId(), role: "user", parts },
     agent: { ...agent, endpointUrl: agent.endpointUrl },
-    apiKeyId: keyRecord.id,
-    userId: keyRecord.userId,
+    apiKeyId: keyRecord?.id ?? null,
+    userId,
     holdId: credit.holdId,
+    payment: taken ? taken.payment : null,
+    relay: paymentRelay(agent, req.headers),
     signal: req.signal,
   };
 
