@@ -33,7 +33,7 @@
 | P7 | **上游 agent 自己收费** | 网关不转发上游的付款响应头，x402 agent 接进来也付不了款 | 透传，由调用方直接付给上游 | 9D |
 | P8 | **BYOK 抽成** | 只有 `byokSupported` 字段，没有计费 | 不单独做，沿用 P1 余额 | — |
 
-`grantCredit()`（人工加额）目前没有任何调用方，人工补款只能直接改库。加密充值出问题时一定会用到它，9A 需要补一个带 `AdminLog` 的管理入口。
+人工加减额在后台「用户」页操作（`src/lib/creditAdjustment.ts`）：账本、余额、`AdminLog` 同一事务写入，同一请求重复提交只生效一次，不能扣掉进行中调用已预占的额度。原来的 `grantCredit()` 没有调用方，已删除。
 
 ---
 
@@ -78,8 +78,8 @@
 
 ### 3.4 其他缺口
 
-- **没有服务条款、隐私政策和退款政策页面**（`src/app/[locale]` 下不存在）。接收付款前应当补上，服务商开户审核通常也会看。
-- **生产镜像是 `node:20-alpine`**。Node 20 已停止维护，CDP 的[卖家指南](https://docs.cdp.coinbase.com/x402/seller/quickstart)要求 Node 22 以上。`Dockerfile`、`Dockerfile.sync`、`.nvmrc` 需要一起升级。
+- **服务条款、隐私政策和退款政策是草稿**：`/terms`、`/privacy`、`/refunds` 已写好，但没有经过律师审阅，也没有运营者信息。在 `src/lib/legal.ts` 填写 `OPERATOR` 之前，页面会注明「暂定」、不被索引，也没有入口链接。接收付款前必须补上，服务商开户审核通常也会看。
+- ✅ **Node 22**：`Dockerfile`、`Dockerfile.sync`、`.nvmrc` 已从停止维护的 Node 20 升级，CDP 的[卖家指南](https://docs.cdp.coinbase.com/x402/seller/quickstart)要求 22 以上。
 - **`PER_TOKEN` 实际按次收费**（`units` 恒为 1）。在接入真实计量之前，不要让它走 x402。
 
 ---
@@ -277,6 +277,13 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 | **9D MCP 与透传** | MCP 传输；`UPSTREAM_X402`；登记到 [Bazaar](https://docs.cdp.coinbase.com/x402/seller/get-discovered) | MCP 客户端完成一次付费工具调用 |
 | **9E 发布者结算** | 收入账、`Payout`、身份与税务资料、打款 | 律师结论到位；收入、打款、平台费三方对平 |
 | **9F 按需** | Solana、`batch-settlement`、流式、MPP | 有真实需求再启动 |
+
+**9A 进度（2026-12-22）**：代码已完成，未部署。上线前还需要：
+
+- 依次应用迁移 `016_credit_hold`、`017_payment_rails`，再部署代码；
+- 用 `scripts/configure-catalog-schedules.py` 建立 `takoapi-ledger-reconcile`，并为 `event="ledger_reconciliation"`、`severity="ERROR"` 配告警（见 [06](06-cron-schedule.md)）；
+- 填写 `OPERATOR`，并请律师审阅三个条款页；
+- 验收标准中的「至少 1 个付费 agent 上架并有真实调用」尚未满足（C3）。
 
 9B 与 9C 互不依赖。若首批付费 agent 的调用方主要是其他 agent，可以先做 9C。
 

@@ -27,6 +27,7 @@ prisma/test.db
 .gitattributes
 .vscode
 .idea
+.claude
 .DS_Store
 **/.DS_Store
 
