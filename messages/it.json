@@ -566,7 +566,17 @@
     "editSkillNamed": "Modifica la skill {name}",
     "deleteSkillNamed": "Elimina la skill {name}",
     "editCategoryNamed": "Modifica la categoria {name}",
-    "deleteCategoryNamed": "Elimina la categoria {name}"
+    "deleteCategoryNamed": "Elimina la categoria {name}",
+    "colBalance": "Saldo",
+    "adjustCredit": "Modifica credito",
+    "adjustCreditTitle": "Modifica credito",
+    "adjustCreditIntro": "{name} ha {balance}. Inserisci un importo negativo per togliere credito.",
+    "adjustAmountLabel": "Importo in USD (massimo {max, number} in entrambe le direzioni)",
+    "adjustReasonLabel": "Motivo (obbligatorio, conservato nel log di amministrazione)",
+    "adjustApply": "Applica",
+    "adjustInsufficient": "L’utente non ha così tanto credito disponibile.",
+    "adjustFailed": "Impossibile salvare la modifica. Puoi riprovare senza rischi.",
+    "actionCreditAdjust": "modifica del credito"
   },
   "Auth": {
     "signInTitle": "Accedi a TakoAPI",
@@ -689,6 +699,16 @@
     "chartTotal": "{count, number} in totale",
     "chartAria": "Grafico a barre delle chiamate al gateway per giorno negli ultimi {days} giorni, {count, number} chiamate in totale.",
     "chartDay": "{date}: {calls, number} chiamate, {errors, number} non riuscite"
+  },
+  "TopUp": {
+    "method": "Metodo di pagamento",
+    "paypal": "PayPal",
+    "crypto": "Criptovaluta (USDC)",
+    "payCrypto": "Paga con USDC",
+    "cryptoHint": "Paghi dal tuo wallet sulla pagina di pagamento di Coinbase. Il credito viene aggiunto in dollari statunitensi quando il pagamento è confermato sulla blockchain.",
+    "cryptoRefund": "Il credito non utilizzato può essere rimborsato sullo stesso wallet entro 24 ore, al netto della commissione di ricarica.",
+    "pending": "In attesa della conferma sulla blockchain. Il saldo si aggiorna da solo quando il pagamento è confermato, quindi puoi lasciare questa pagina.",
+    "limit": "Con questa ricarica il saldo supererebbe {max}, contando i pagamenti ancora in sospeso."
   },
   "Profile": {
     "title": "Le mie schede",
@@ -1037,5 +1057,16 @@
     "payPerCallWhere": "Funziona con <cmd>/v1/chat/completions</cmd> e con l'endpoint dei messaggi A2A, ma non in streaming. Il registro riporta <cmd>x402</cmd> in <cmd>paymentMethods</cmd> per ogni agente pagabile in questo modo.",
     "payPerCallMcp": "Tramite MCP, <cmd>invoke_agent</cmd> restituisce il prezzo come risultato di errore con <cmd>structuredContent</cmd> e riceve il pagamento in <cmd>_meta[\"x402/payment\"]</cmd>.",
     "payPerCallUpstream": "Alcuni agenti fanno pagare direttamente chi li chiama; il registro li indica con <cmd>upstream-x402</cmd>. Il gateway inoltra il pagamento all'agente e non addebita nulla, ma in questo caso serve una chiave API."
+  },
+  "Legal": {
+    "termsTitle": "Termini di servizio",
+    "termsDescription": "Le condizioni d’uso di TakoAPI, del gateway per agenti e del credito prepagato.",
+    "privacyTitle": "Informativa sulla privacy",
+    "privacyDescription": "Che cosa conserva TakoAPI su di te, perché e chi altro lo riceve.",
+    "refundsTitle": "Politica di rimborso",
+    "refundsDescription": "Quando una ricarica TakoAPI può essere rimborsata e come chiederlo.",
+    "lastUpdated": "Ultimo aggiornamento: {date}",
+    "languageNotice": "Il testo è disponibile solo in inglese; fa fede la versione inglese.",
+    "operatorPending": "I dati del gestore non sono ancora stati pubblicati. Fino ad allora questo testo è provvisorio."
   }
 }

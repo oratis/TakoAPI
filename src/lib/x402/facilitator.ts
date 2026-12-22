@@ -1,6 +1,6 @@
 import { HTTPFacilitatorClient } from "@x402/core/http";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
-import { cdpBearerToken } from "./cdp-auth";
+import { cdpJwt } from "@/lib/cdpJwt";
 import type { X402Config } from "./config";
 
 // Talks to the facilitator, the service that checks a payment and submits it to the chain.
@@ -12,13 +12,14 @@ export const VERIFY_TIMEOUT_MS = 10_000;
 export const SETTLE_TIMEOUT_MS = 25_000;
 
 function client({ url, cdp }: X402Config["facilitator"], timeoutMs: number) {
+  const { host, pathname } = new URL(url);
   return new HTTPFacilitatorClient({
     url,
     timeoutMs,
     ...(cdp && {
       createAuthHeaders: async () => {
         const auth = (method: "GET" | "POST", path: string) => ({
-          Authorization: `Bearer ${cdpBearerToken(cdp, method, `${url}/${path}`)}`,
+          Authorization: `Bearer ${cdpJwt(cdp, { uris: [`${method} ${host}${pathname}/${path}`] })}`,
         });
         return {
           verify: auth("POST", "verify"),

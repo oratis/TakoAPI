@@ -566,7 +566,17 @@
     "editSkillNamed": "Skill {name} bearbeiten",
     "deleteSkillNamed": "Skill {name} löschen",
     "editCategoryNamed": "Kategorie {name} bearbeiten",
-    "deleteCategoryNamed": "Kategorie {name} löschen"
+    "deleteCategoryNamed": "Kategorie {name} löschen",
+    "colBalance": "Guthaben",
+    "adjustCredit": "Guthaben anpassen",
+    "adjustCreditTitle": "Guthaben anpassen",
+    "adjustCreditIntro": "{name} hat {balance}. Für einen Abzug einen negativen Betrag eingeben.",
+    "adjustAmountLabel": "Betrag in USD (höchstens {max, number} in beide Richtungen)",
+    "adjustReasonLabel": "Grund (Pflichtfeld, wird im Admin-Log gespeichert)",
+    "adjustApply": "Anwenden",
+    "adjustInsufficient": "So viel verfügbares Guthaben hat dieser Nutzer nicht.",
+    "adjustFailed": "Die Anpassung konnte nicht gespeichert werden. Ein neuer Versuch ist unbedenklich.",
+    "actionCreditAdjust": "Guthabenanpassung"
   },
   "Auth": {
     "signInTitle": "Bei TakoAPI anmelden",
@@ -689,6 +699,16 @@
     "chartTotal": "{count, number} gesamt",
     "chartAria": "Balkendiagramm der Gateway-Aufrufe pro Tag über die letzten {days} Tage, insgesamt {count, number} Aufrufe.",
     "chartDay": "{date}: {calls, number} Aufrufe, {errors, number} fehlgeschlagen"
+  },
+  "TopUp": {
+    "method": "Zahlungsmethode",
+    "paypal": "PayPal",
+    "crypto": "Krypto (USDC)",
+    "payCrypto": "Mit USDC bezahlen",
+    "cryptoHint": "Du zahlst mit deiner eigenen Wallet auf der Zahlungsseite von Coinbase. Das Guthaben wird in US-Dollar gutgeschrieben, sobald die Zahlung auf der Blockchain bestätigt ist.",
+    "cryptoRefund": "Nicht verbrauchtes Guthaben kann innerhalb von 24 Stunden auf dieselbe Wallet erstattet werden, abzüglich der Aufladegebühr.",
+    "pending": "Warten auf die Bestätigung auf der Blockchain. Dein Guthaben wird automatisch aktualisiert, sobald die Zahlung bestätigt ist. Du kannst diese Seite verlassen.",
+    "limit": "Damit würde dein Guthaben einschließlich noch offener Zahlungen {max} übersteigen."
   },
   "Profile": {
     "title": "Meine Einträge",
@@ -1037,5 +1057,16 @@
     "payPerCallWhere": "Das funktioniert mit <cmd>/v1/chat/completions</cmd> und dem A2A-Message-Endpunkt, nicht aber beim Streaming. Die Registry führt <cmd>x402</cmd> unter <cmd>paymentMethods</cmd> bei jedem Agenten auf, der sich so bezahlen lässt.",
     "payPerCallMcp": "Über MCP gibt <cmd>invoke_agent</cmd> den Preis als Fehlerergebnis mit <cmd>structuredContent</cmd> zurück und nimmt die Zahlung in <cmd>_meta[\"x402/payment\"]</cmd> entgegen.",
     "payPerCallUpstream": "Manche Agenten rechnen selbst mit dem Aufrufer ab; die Registry führt bei ihnen <cmd>upstream-x402</cmd> auf. Das Gateway reicht deine Zahlung an den Agenten weiter und berechnet nichts, du brauchst dafür aber einen API-Schlüssel."
+  },
+  "Legal": {
+    "termsTitle": "Nutzungsbedingungen",
+    "termsDescription": "Die Bedingungen für TakoAPI, das Agent-Gateway und Prepaid-Guthaben.",
+    "privacyTitle": "Datenschutzerklärung",
+    "privacyDescription": "Was TakoAPI über dich speichert, wozu und wer es noch erhält.",
+    "refundsTitle": "Erstattungsrichtlinie",
+    "refundsDescription": "Wann eine Aufladung bei TakoAPI erstattet werden kann und wie du sie beantragst.",
+    "lastUpdated": "Zuletzt aktualisiert: {date}",
+    "languageNotice": "Der Text liegt nur auf Englisch vor; die englische Fassung ist verbindlich.",
+    "operatorPending": "Die Angaben zum Betreiber sind noch nicht veröffentlicht. Bis dahin ist dieser Text vorläufig."
   }
 }

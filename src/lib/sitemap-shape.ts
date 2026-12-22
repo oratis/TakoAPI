@@ -1,3 +1,4 @@
+import { LEGAL_UPDATED, OPERATOR } from "@/lib/legal";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { localizedUrl, SITE_URL } from "@/lib/seo";
@@ -132,6 +133,17 @@ function pageEntries(): Entry[] {
     { path: "/trending", lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { path: "/blog", lastModified: now, changeFrequency: "weekly", priority: 0.7 },
   ];
+  // Noindexed, and so left out, until they name the operator.
+  if (OPERATOR) {
+    for (const path of ["/terms", "/privacy", "/refunds"]) {
+      staticRoutes.push({
+        path,
+        lastModified: new Date(LEGAL_UPDATED),
+        changeFrequency: "monthly",
+        priority: 0.2,
+      });
+    }
+  }
   const blogRoutes: Entry[] = getAllPosts().map((p) => ({
     path: `/blog/${p.slug}`,
     lastModified: new Date(p.dateModified),

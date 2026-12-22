@@ -566,7 +566,17 @@
     "editSkillNamed": "تعديل المهارة {name}",
     "deleteSkillNamed": "حذف المهارة {name}",
     "editCategoryNamed": "تعديل الفئة {name}",
-    "deleteCategoryNamed": "حذف الفئة {name}"
+    "deleteCategoryNamed": "حذف الفئة {name}",
+    "colBalance": "الرصيد",
+    "adjustCredit": "تعديل الرصيد",
+    "adjustCreditTitle": "تعديل الرصيد",
+    "adjustCreditIntro": "رصيد {name} هو {balance}. أدخل مبلغًا سالبًا للخصم.",
+    "adjustAmountLabel": "المبلغ بالدولار الأمريكي ({max, number} كحد أقصى في الاتجاهين)",
+    "adjustReasonLabel": "السبب (إلزامي، ويُحفظ في سجلّ الإدارة)",
+    "adjustApply": "تطبيق",
+    "adjustInsufficient": "لا يملك المستخدم هذا القدر من الرصيد المتاح.",
+    "adjustFailed": "تعذّر حفظ التعديل. يمكنك إعادة المحاولة بأمان.",
+    "actionCreditAdjust": "تعديل رصيد"
   },
   "Auth": {
     "signInTitle": "تسجيل الدخول إلى TakoAPI",
@@ -689,6 +699,16 @@
     "chartTotal": "{count, number} إجمالًا",
     "chartAria": "رسم بياني شريطي لاستدعاءات البوابة يوميًا خلال آخر {days} يوم، بإجمالي {count, number} استدعاء.",
     "chartDay": "{date}: {calls, number} استدعاء، {errors, number} فاشل"
+  },
+  "TopUp": {
+    "method": "طريقة الدفع",
+    "paypal": "PayPal",
+    "crypto": "عملة مشفّرة (USDC)",
+    "payCrypto": "الدفع بعملة USDC",
+    "cryptoHint": "تدفع من محفظتك الخاصة على صفحة الدفع لدى Coinbase. يُضاف الرصيد بالدولار الأمريكي بعد تأكيد الدفعة على سلسلة الكتل.",
+    "cryptoRefund": "يمكن استرداد الرصيد غير المستخدم إلى المحفظة نفسها خلال 24 ساعة، بعد خصم رسوم الشحن.",
+    "pending": "في انتظار التأكيد على سلسلة الكتل. سيتحدّث رصيدك تلقائيًا بعد تأكيد الدفعة، ويمكنك مغادرة هذه الصفحة.",
+    "limit": "سيتجاوز رصيدك بهذا الشحن {max}، مع احتساب الدفعات التي لم تكتمل بعد."
   },
   "Profile": {
     "title": "إدراجاتي",
@@ -1037,5 +1057,16 @@
     "payPerCallWhere": "يعمل ذلك مع <cmd>/v1/chat/completions</cmd> ومع نقطة نهاية رسائل A2A، لكن ليس مع البث. ويُدرج السجل <cmd>x402</cmd> ضمن <cmd>paymentMethods</cmd> لكل وكيل يمكن الدفع له بهذه الطريقة.",
     "payPerCallMcp": "عبر MCP، تعيد <cmd>invoke_agent</cmd> السعر كنتيجة خطأ تحمل <cmd>structuredContent</cmd>، وتتلقى الدفعة في <cmd>_meta[\"x402/payment\"]</cmd>.",
     "payPerCallUpstream": "بعض الوكلاء يتقاضون الأجر من المستدعي مباشرةً، ويُدرج السجل لهم <cmd>upstream-x402</cmd>. تمرّر البوابة دفعتك إلى الوكيل ولا تتقاضى شيئًا، لكنك تحتاج في هذه الحالة إلى مفتاح API."
+  },
+  "Legal": {
+    "termsTitle": "شروط الخدمة",
+    "termsDescription": "شروط استخدام TakoAPI وبوابة الوكلاء والرصيد المدفوع مسبقًا.",
+    "privacyTitle": "سياسة الخصوصية",
+    "privacyDescription": "ما الذي يحفظه TakoAPI عنك، ولماذا، ومن يتلقاه أيضًا.",
+    "refundsTitle": "سياسة الاسترداد",
+    "refundsDescription": "متى يمكن استرداد مبلغ شحن TakoAPI وكيف تطلب ذلك.",
+    "lastUpdated": "آخر تحديث: {date}",
+    "languageNotice": "النص متاح بالإنجليزية فقط، والنسخة الإنجليزية هي الملزِمة.",
+    "operatorPending": "لم تُنشر بيانات الجهة المشغّلة بعد. وإلى أن تُنشر يظل هذا النص مؤقتًا."
   }
 }

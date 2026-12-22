@@ -566,7 +566,17 @@
     "editSkillNamed": "Edit skill {name}",
     "deleteSkillNamed": "Hapus skill {name}",
     "editCategoryNamed": "Edit kategori {name}",
-    "deleteCategoryNamed": "Hapus kategori {name}"
+    "deleteCategoryNamed": "Hapus kategori {name}",
+    "colBalance": "Saldo",
+    "adjustCredit": "Sesuaikan saldo",
+    "adjustCreditTitle": "Sesuaikan saldo",
+    "adjustCreditIntro": "{name} memiliki {balance}. Masukkan jumlah negatif untuk mengurangi saldo.",
+    "adjustAmountLabel": "Jumlah dalam USD (maksimal {max, number} ke dua arah)",
+    "adjustReasonLabel": "Alasan (wajib, disimpan di log admin)",
+    "adjustApply": "Terapkan",
+    "adjustInsufficient": "Saldo tersedia pengguna tidak sebanyak itu.",
+    "adjustFailed": "Penyesuaian tidak dapat disimpan. Aman untuk dicoba lagi.",
+    "actionCreditAdjust": "penyesuaian saldo"
   },
   "Auth": {
     "signInTitle": "Masuk ke TakoAPI",
@@ -689,6 +699,16 @@
     "chartTotal": "total {count, number}",
     "chartAria": "Diagram batang panggilan gateway per hari selama {days} hari terakhir, total {count, number} panggilan.",
     "chartDay": "{date}: {calls, number} panggilan, {errors, number} gagal"
+  },
+  "TopUp": {
+    "method": "Metode pembayaran",
+    "paypal": "PayPal",
+    "crypto": "Kripto (USDC)",
+    "payCrypto": "Bayar dengan USDC",
+    "cryptoHint": "Anda membayar dari dompet Anda sendiri di halaman pembayaran Coinbase. Kredit ditambahkan dalam dolar AS setelah pembayaran dikonfirmasi di blockchain.",
+    "cryptoRefund": "Kredit yang belum dipakai dapat dikembalikan ke dompet yang sama dalam 24 jam, dikurangi biaya isi ulang.",
+    "pending": "Menunggu konfirmasi di blockchain. Saldo Anda diperbarui otomatis setelah pembayaran dikonfirmasi, jadi Anda boleh meninggalkan halaman ini.",
+    "limit": "Isi ulang ini akan membuat saldo Anda melebihi {max}, termasuk pembayaran yang masih terbuka."
   },
   "Profile": {
     "title": "Listing saya",
@@ -1037,5 +1057,16 @@
     "payPerCallWhere": "Ini berlaku untuk <cmd>/v1/chat/completions</cmd> dan endpoint pesan A2A, tetapi tidak untuk streaming. Registry mencantumkan <cmd>x402</cmd> di <cmd>paymentMethods</cmd> untuk setiap agen yang bisa dibayar dengan cara ini.",
     "payPerCallMcp": "Lewat MCP, <cmd>invoke_agent</cmd> mengembalikan harga sebagai hasil galat dengan <cmd>structuredContent</cmd> dan menerima pembayaran di <cmd>_meta[\"x402/payment\"]</cmd>.",
     "payPerCallUpstream": "Sebagian agen menagih pemanggilnya sendiri; registry mencantumkan <cmd>upstream-x402</cmd> untuk agen tersebut. Gateway meneruskan pembayaran Anda ke agen dan tidak menagih apa pun, tetapi Anda tetap memerlukan kunci API."
+  },
+  "Legal": {
+    "termsTitle": "Ketentuan layanan",
+    "termsDescription": "Ketentuan penggunaan TakoAPI, gateway agen, dan saldo prabayar.",
+    "privacyTitle": "Kebijakan privasi",
+    "privacyDescription": "Apa yang disimpan TakoAPI tentang Anda, alasannya, dan siapa lagi yang menerimanya.",
+    "refundsTitle": "Kebijakan pengembalian dana",
+    "refundsDescription": "Kapan isi ulang TakoAPI dapat dikembalikan dan cara memintanya.",
+    "lastUpdated": "Terakhir diperbarui: {date}",
+    "languageNotice": "Teks ini hanya tersedia dalam bahasa Inggris; versi bahasa Inggris yang mengikat.",
+    "operatorPending": "Data operator belum dipublikasikan. Sampai saat itu, teks ini bersifat sementara."
   }
 }

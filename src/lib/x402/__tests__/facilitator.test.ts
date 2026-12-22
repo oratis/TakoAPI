@@ -1,6 +1,5 @@
-import { generateKeyPairSync, verify } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cdpBearerToken } from "@/lib/x402/cdp-auth";
 import { x402Config } from "@/lib/x402/config";
 import { classifySettlement, settlePayment, verifyPayment } from "@/lib/x402/facilitator";
 import { PAY_TO } from "./support";
@@ -33,36 +32,6 @@ describe("classifySettlement", () => {
   it("does not record a success that names no transaction as settled", () => {
     expect(classifySettlement({ success: true, transaction: TX })).toEqual({ status: "SETTLED", txHash: TX });
     expect(classifySettlement({ success: true, transaction: "" }).status).toBe("PENDING");
-  });
-});
-
-describe("cdpBearerToken", () => {
-  const url = "https://api.cdp.coinbase.com/platform/v2/x402/settle";
-  const decode = (part: string) => JSON.parse(Buffer.from(part, "base64url").toString());
-
-  it("signs with an Ed25519 secret, for this one request and two minutes", () => {
-    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const { d, x } = privateKey.export({ format: "jwk" });
-    const keySecret = Buffer.concat([Buffer.from(d!, "base64url"), Buffer.from(x!, "base64url")]).toString("base64");
-    const [header, claims, signature] = cdpBearerToken({ keyId: "key-id", keySecret }, "POST", url).split(".");
-    expect(verify(null, Buffer.from(`${header}.${claims}`), publicKey, Buffer.from(signature, "base64url"))).toBe(true);
-    expect(decode(header)).toEqual({ alg: "EdDSA", kid: "key-id", typ: "JWT", nonce: expect.stringMatching(/^[0-9a-f]{32}$/) });
-    const { iat, nbf, exp, ...rest } = decode(claims);
-    expect(rest).toEqual({ sub: "key-id", iss: "cdp", uris: ["POST api.cdp.coinbase.com/platform/v2/x402/settle"] });
-    expect([nbf - iat, exp - iat]).toEqual([0, 120]);
-  });
-
-  it("signs with a PEM secret whose newlines were escaped to fit an env variable", () => {
-    const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
-    const pem = privateKey.export({ format: "pem", type: "pkcs8" }).toString().replace(/\n/g, "\\n");
-    const [header, claims, signature] = cdpBearerToken({ keyId: "k", keySecret: pem }, "POST", url).split(".");
-    expect(decode(header).alg).toBe("ES256");
-    const key = { key: publicKey, dsaEncoding: "ieee-p1363" as const };
-    expect(verify("sha256", Buffer.from(`${header}.${claims}`), key, Buffer.from(signature, "base64url"))).toBe(true);
-  });
-
-  it("rejects a secret it cannot use without repeating it", () => {
-    expect(() => cdpBearerToken({ keyId: "k", keySecret: "bm90LWEta2V5" }, "POST", url)).toThrow(/^(?!.*bm90)/);
   });
 });
 

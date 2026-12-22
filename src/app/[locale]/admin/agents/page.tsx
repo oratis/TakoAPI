@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   Check,
   X,
@@ -18,6 +18,7 @@ import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { useAsync, fetchJson } from "@/hooks/useAsync";
 import { SCENARIOS, findScenario } from "@/lib/scenarios";
+import Modal from "@/components/ui/Modal";
 
 type AgentRow = {
   id: string;
@@ -84,50 +85,6 @@ const HEALTH_LABEL_KEY: Record<string, "healthOk" | "healthDegraded" | "healthDo
   degraded: "healthDegraded",
   down: "healthDown",
 };
-
-/** In-page dialog. Replaces the native prompt()/confirm() this screen used to call. */
-function Modal({
-  titleId,
-  title,
-  onClose,
-  children,
-  footer,
-}: {
-  titleId: string;
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-  footer: React.ReactNode;
-}) {
-  // Callers pass a stable (useCallback'd) onClose, so the key listener is bound
-  // once per open dialog rather than on every keystroke in it.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} className="bg-white rounded-xl shadow-xl w-full max-w-md">
-        <div className="px-6 py-5">
-          <h2 id={titleId} className="text-lg font-semibold mb-2">
-            {title}
-          </h2>
-          {children}
-        </div>
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-gray-200 bg-gray-50 rounded-b-xl">{footer}</div>
-      </div>
-    </div>
-  );
-}
 
 export default function AdminAgentsPage() {
   const t = useTranslations("Admin");

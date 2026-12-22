@@ -566,7 +566,17 @@
     "editSkillNamed": "编辑技能 {name}",
     "deleteSkillNamed": "删除技能 {name}",
     "editCategoryNamed": "编辑分类 {name}",
-    "deleteCategoryNamed": "删除分类 {name}"
+    "deleteCategoryNamed": "删除分类 {name}",
+    "colBalance": "余额",
+    "adjustCredit": "调整余额",
+    "adjustCreditTitle": "调整余额",
+    "adjustCreditIntro": "{name} 当前余额为 {balance}。输入负数可扣减。",
+    "adjustAmountLabel": "金额（美元，单次最多 ±{max, number}）",
+    "adjustReasonLabel": "原因（必填，会记入管理日志）",
+    "adjustApply": "确认调整",
+    "adjustInsufficient": "该用户可用余额不足，无法扣减这么多。",
+    "adjustFailed": "调整未能保存，可以放心重试。",
+    "actionCreditAdjust": "余额调整"
   },
   "Auth": {
     "signInTitle": "登录 TakoAPI",
@@ -689,6 +699,16 @@
     "chartTotal": "共 {count, number} 次",
     "chartAria": "最近 {days} 天每日网关调用次数的柱状图,共 {count, number} 次调用。",
     "chartDay": "{date}:{calls, number} 次调用,{errors, number} 次失败"
+  },
+  "TopUp": {
+    "method": "支付方式",
+    "paypal": "PayPal",
+    "crypto": "加密货币（USDC）",
+    "payCrypto": "用 USDC 支付",
+    "cryptoHint": "在 Coinbase 的付款页面用你自己的钱包付款。链上确认后，额度以美元计入余额。",
+    "cryptoRefund": "未使用的额度可在 24 小时内原路退回付款钱包，充值手续费不退。",
+    "pending": "正在等待链上确认。确认后余额会自动更新，你可以离开本页。",
+    "limit": "这笔充值会使余额超过 {max}（未完成的付款也计算在内）。"
   },
   "Profile": {
     "title": "我的发布",
@@ -1037,5 +1057,16 @@
     "payPerCallWhere": "适用于 <cmd>/v1/chat/completions</cmd> 和 A2A 消息端点,不支持流式。凡是可以这样付费的智能体,注册表都会在 <cmd>paymentMethods</cmd> 中列出 <cmd>x402</cmd>。",
     "payPerCallMcp": "通过 MCP 调用时,<cmd>invoke_agent</cmd> 会以带有 <cmd>structuredContent</cmd> 的错误结果返回价格,并从 <cmd>_meta[\"x402/payment\"]</cmd> 接收付款。",
     "payPerCallUpstream": "有些智能体自行向调用方收费,注册表会为其列出 <cmd>upstream-x402</cmd>。网关只把你的付款转交给智能体,不收取任何费用,但这种情况需要 API 密钥。"
+  },
+  "Legal": {
+    "termsTitle": "服务条款",
+    "termsDescription": "使用 TakoAPI、agent 网关和预付额度的条款。",
+    "privacyTitle": "隐私政策",
+    "privacyDescription": "TakoAPI 保存哪些与你有关的数据、用途，以及谁会收到。",
+    "refundsTitle": "退款政策",
+    "refundsDescription": "TakoAPI 充值在什么情况下可以退款，以及如何申请。",
+    "lastUpdated": "最后更新：{date}",
+    "languageNotice": "本译文仅供参考，以英文版为准。",
+    "operatorPending": "运营者信息尚未公布，在此之前本文为暂定版本。"
   }
 }

@@ -566,7 +566,17 @@
     "editSkillNamed": "Sửa kỹ năng {name}",
     "deleteSkillNamed": "Xóa kỹ năng {name}",
     "editCategoryNamed": "Sửa danh mục {name}",
-    "deleteCategoryNamed": "Xóa danh mục {name}"
+    "deleteCategoryNamed": "Xóa danh mục {name}",
+    "colBalance": "Số dư",
+    "adjustCredit": "Điều chỉnh số dư",
+    "adjustCreditTitle": "Điều chỉnh số dư",
+    "adjustCreditIntro": "{name} có {balance}. Nhập số âm để trừ bớt.",
+    "adjustAmountLabel": "Số tiền bằng USD (tối đa {max, number} mỗi chiều)",
+    "adjustReasonLabel": "Lý do (bắt buộc, được lưu trong nhật ký quản trị)",
+    "adjustApply": "Áp dụng",
+    "adjustInsufficient": "Người dùng không có đủ số dư khả dụng.",
+    "adjustFailed": "Không lưu được điều chỉnh. Bạn có thể thử lại an toàn.",
+    "actionCreditAdjust": "điều chỉnh số dư"
   },
   "Auth": {
     "signInTitle": "Đăng nhập vào TakoAPI",
@@ -689,6 +699,16 @@
     "chartTotal": "tổng {count, number}",
     "chartAria": "Biểu đồ cột số lượt gọi gateway mỗi ngày trong {days} ngày qua, tổng cộng {count, number} lượt gọi.",
     "chartDay": "{date}: {calls, number} lượt gọi, {errors, number} lỗi"
+  },
+  "TopUp": {
+    "method": "Phương thức thanh toán",
+    "paypal": "PayPal",
+    "crypto": "Tiền mã hóa (USDC)",
+    "payCrypto": "Thanh toán bằng USDC",
+    "cryptoHint": "Bạn thanh toán từ ví của mình trên trang thanh toán của Coinbase. Tín dụng được cộng bằng đô la Mỹ sau khi khoản thanh toán được xác nhận trên chuỗi.",
+    "cryptoRefund": "Tín dụng chưa sử dụng có thể được hoàn về đúng ví đã thanh toán trong vòng 24 giờ, trừ phí nạp tiền.",
+    "pending": "Đang chờ xác nhận trên chuỗi. Số dư sẽ tự động cập nhật khi khoản thanh toán được xác nhận, bạn có thể rời khỏi trang này.",
+    "limit": "Khoản nạp này sẽ khiến số dư vượt quá {max}, tính cả các khoản thanh toán chưa hoàn tất."
   },
   "Profile": {
     "title": "Mục tôi đã đăng",
@@ -1037,5 +1057,16 @@
     "payPerCallWhere": "Cách này dùng được với <cmd>/v1/chat/completions</cmd> và endpoint tin nhắn A2A, nhưng không dùng được khi streaming. Registry ghi <cmd>x402</cmd> trong <cmd>paymentMethods</cmd> cho mỗi agent có thể trả tiền theo cách này.",
     "payPerCallMcp": "Qua MCP, <cmd>invoke_agent</cmd> trả về mức giá dưới dạng kết quả lỗi kèm <cmd>structuredContent</cmd> và nhận khoản thanh toán trong <cmd>_meta[\"x402/payment\"]</cmd>.",
     "payPerCallUpstream": "Một số agent tự thu phí của người gọi; registry ghi <cmd>upstream-x402</cmd> cho những agent này. Gateway chuyển khoản thanh toán của bạn tới agent và không thu gì, nhưng khi đó bạn cần có khóa API."
+  },
+  "Legal": {
+    "termsTitle": "Điều khoản dịch vụ",
+    "termsDescription": "Điều khoản sử dụng TakoAPI, cổng gọi agent và số dư trả trước.",
+    "privacyTitle": "Chính sách quyền riêng tư",
+    "privacyDescription": "TakoAPI lưu những gì về bạn, vì sao và ai khác nhận được.",
+    "refundsTitle": "Chính sách hoàn tiền",
+    "refundsDescription": "Khi nào khoản nạp TakoAPI được hoàn lại và cách yêu cầu.",
+    "lastUpdated": "Cập nhật lần cuối: {date}",
+    "languageNotice": "Nội dung chỉ có bằng tiếng Anh; bản tiếng Anh có giá trị ràng buộc.",
+    "operatorPending": "Thông tin đơn vị vận hành chưa được công bố. Cho đến lúc đó, văn bản này chỉ là tạm thời."
   }
 }

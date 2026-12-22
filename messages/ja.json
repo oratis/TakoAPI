@@ -566,7 +566,17 @@
     "editSkillNamed": "スキル{name}を編集",
     "deleteSkillNamed": "スキル{name}を削除",
     "editCategoryNamed": "カテゴリ{name}を編集",
-    "deleteCategoryNamed": "カテゴリ{name}を削除"
+    "deleteCategoryNamed": "カテゴリ{name}を削除",
+    "colBalance": "残高",
+    "adjustCredit": "残高を調整",
+    "adjustCreditTitle": "残高の調整",
+    "adjustCreditIntro": "{name} の残高は {balance} です。減らす場合は負の金額を入力してください。",
+    "adjustAmountLabel": "金額(米ドル、1 回につき ±{max, number} まで)",
+    "adjustReasonLabel": "理由(必須、管理ログに記録されます)",
+    "adjustApply": "適用",
+    "adjustInsufficient": "このユーザーの利用可能な残高が足りません。",
+    "adjustFailed": "調整を保存できませんでした。もう一度実行しても問題ありません。",
+    "actionCreditAdjust": "残高調整"
   },
   "Auth": {
     "signInTitle": "TakoAPIにサインイン",
@@ -689,6 +699,16 @@
     "chartTotal": "合計{count, number}件",
     "chartAria": "直近{days}日間の日別ゲートウェイ呼び出し数の棒グラフ。合計{count, number}件。",
     "chartDay": "{date}: 呼び出し{calls, number}件、失敗{errors, number}件"
+  },
+  "TopUp": {
+    "method": "支払い方法",
+    "paypal": "PayPal",
+    "crypto": "暗号資産（USDC）",
+    "payCrypto": "USDC で支払う",
+    "cryptoHint": "Coinbase の支払いページで、ご自身のウォレットから支払います。オンチェーンで支払いが確認されると、米ドル建てでクレジットが追加されます。",
+    "cryptoRefund": "未使用のクレジットは、24 時間以内であれば支払い元のウォレットに返金できます（チャージ手数料を除く）。",
+    "pending": "オンチェーンでの確認を待っています。確認されると残高は自動で更新されるため、このページを離れてもかまいません。",
+    "limit": "この金額をチャージすると、未完了の支払いを含めて残高が {max} を超えます。"
   },
   "Profile": {
     "title": "マイ掲載",
@@ -1037,5 +1057,16 @@
     "payPerCallWhere": "<cmd>/v1/chat/completions</cmd>とA2Aメッセージのエンドポイントで使えますが、ストリーミングには使えません。この方法で支払えるエージェントには、レジストリの<cmd>paymentMethods</cmd>に<cmd>x402</cmd>が表示されます。",
     "payPerCallMcp": "MCPでは、<cmd>invoke_agent</cmd>が<cmd>structuredContent</cmd>付きのエラー結果として価格を返し、支払いを<cmd>_meta[\"x402/payment\"]</cmd>で受け取ります。",
     "payPerCallUpstream": "呼び出し元に直接課金するエージェントもあり、レジストリでは<cmd>upstream-x402</cmd>と表示されます。ゲートウェイは支払いをエージェントに中継するだけで課金しませんが、この場合はAPIキーが必要です。"
+  },
+  "Legal": {
+    "termsTitle": "利用規約",
+    "termsDescription": "TakoAPI、エージェントゲートウェイ、前払いクレジットの利用条件。",
+    "privacyTitle": "プライバシーポリシー",
+    "privacyDescription": "TakoAPI が保存する情報、その目的、提供先について。",
+    "refundsTitle": "返金ポリシー",
+    "refundsDescription": "TakoAPI のチャージが返金される条件と申請方法。",
+    "lastUpdated": "最終更新日: {date}",
+    "languageNotice": "本文は英語でのみ提供しており、英語版が正式な内容です。",
+    "operatorPending": "運営者の情報はまだ公開されていません。公開されるまで、この文書は暫定版です。"
   }
 }

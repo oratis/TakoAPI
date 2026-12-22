@@ -13,6 +13,9 @@
 | `takoapi-weekly-digest` | `POST /api/cron/weekly-digest` | 每周一 09:00 UTC | —— | 给已验证订阅者发周报 |
 | `takoapi-retention` | `POST /api/cron/retention` | 每日 02:30 UTC | —— | 删除 90 天前的 `RequestLog`（分批，单次上限 10 万行） |
 | `takoapi-ingestion-health` | `GET /api/cron/ingestion-health` | 每 6 小时 | —— | **只读**。按来源报告目录新鲜度，超过 72 小时无新增即 `stale: true` |
+| `takoapi-ledger-reconcile` | `GET /api/cron/ledger-reconcile` | 每日 04:00 UTC | —— | **只读**。核对余额=账本合计、预占=`CreditHold` 合计、每次计费调用恰好扣一次；不一致时打 `event="ledger_reconciliation"`、`severity="ERROR"` 日志，**不自动修正** |
+| `takoapi-payments` | `GET /api/cron/payments` | 每 10 分钟 | —— | 向 PayPal / Coinbase 查询未完成的充值与退款并入账或关闭，webhook 丢失时靠它补上。停用加密充值后**仍要继续运行**，直到没有未完成的付款 |
+| `takoapi-x402-reconcile` | `GET /api/cron/x402-reconcile` | 每 5 分钟 | —— | 到链上查证结果不明的 x402 付款（`PENDING`，以及实例崩溃留下的 `CLAIMED`）。有付款卡住时返回 500。停用 x402 后**仍要继续运行**，直到没有未决付款 |
 | `takoapi-github-skills` | Cloud Run Job | 每日 05:00 UTC | 每类最多 50 个仓库 | GitHub 元数据，保留现有审核状态 |
 | `takoapi-daily-sync` | Cloud Run **Job**（非 HTTP 端点） | 每日 03:00 UTC | —— | 从 clawskills.sh 增量同步 skills；见 `scripts/deploy-sync-job.sh` |
 
