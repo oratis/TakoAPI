@@ -18,6 +18,7 @@ HTTP_JOBS = [
     ("takoapi-weekly-digest", "0 9 * * 1", "weekly-digest", "POST"),
     ("takoapi-retention", "30 2 * * *", "retention", "POST"),
     ("takoapi-ingestion-health", "15 */6 * * *", "ingestion-health", "GET"),
+    ("takoapi-ledger-reconcile", "0 4 * * *", "ledger-reconcile", "GET"),
 ]
 RUN_JOBS = [("takoapi-daily-sync", "0 3 * * *"), ("takoapi-github-skills", "0 5 * * *")]
 
