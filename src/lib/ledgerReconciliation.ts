@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 
 /** Offending ids per check in the report: enough to start looking, not a data dump. */
 const SAMPLE = 20;
+/** Far beyond the longest a live call can take to settle once its hold has expired. */
+const STALE_HOLD_HOURS = 1;
 
 type Finding = { id: string; expected: number; actual: number };
 export type LedgerCheck = { name: string; count: number; sample: Finding[] };
@@ -45,26 +47,41 @@ export async function reconcileLedger(): Promise<LedgerCheck[]> {
     WHERE b."heldUsd" <> COALESCE(h.total, 0)
     LIMIT ${SAMPLE}`;
 
-  // Every billed call was charged once, for what it says it cost. Compared call by call
-  // rather than as two totals, so opposite errors cannot cancel out. Calls paid on-chain
-  // have an X402Payment instead of a DEBIT, and deleting a user takes their ledger along
-  // but leaves the calls, so neither is a mismatch.
+  // Every billed call was charged once, for what it says it cost, and nothing else was
+  // charged. Compared call by call rather than as two totals, so opposite errors cannot
+  // cancel out. A call paid on-chain has an X402Payment and must have no DEBIT. Deleting a
+  // user takes their ledger along but leaves the calls, so those are not a mismatch.
   const debits = await prisma.$queryRaw<Row[]>`
-    SELECT i."id", i."billedUsd" AS "expected", COALESCE(d.total, 0) AS "actual",
+    SELECT COALESCE(c."id", d."invocationId", 'no invocation id') AS "id",
+           COALESCE(c.due, 0) AS "expected", COALESCE(d.total, 0) AS "actual",
            COUNT(*) OVER () AS "count"
-    FROM "Invocation" i
-    LEFT JOIN (
+    FROM (
+      SELECT i."id", CASE WHEN x."id" IS NULL THEN i."billedUsd" END AS due
+      FROM "Invocation" i
+      LEFT JOIN "X402Payment" x ON x."invocationId" = i."id"
+      WHERE EXISTS (SELECT 1 FROM "User" u WHERE u."id" = i."userId")
+    ) c
+    FULL JOIN (
       SELECT "invocationId", -SUM("amountUsd") AS total
       FROM "LedgerEntry" WHERE "type" = 'DEBIT' GROUP BY 1
-    ) d ON d."invocationId" = i."id"
-    WHERE COALESCE(i."billedUsd", 0) <> COALESCE(d.total, 0)
-      AND NOT EXISTS (SELECT 1 FROM "X402Payment" x WHERE x."invocationId" = i."id")
-      AND EXISTS (SELECT 1 FROM "User" u WHERE u."id" = i."userId")
+    ) d ON d."invocationId" = c."id"
+    WHERE COALESCE(c.due, 0) <> COALESCE(d.total, 0)
+    LIMIT ${SAMPLE}`;
+
+  // A hold this old belongs to a call whose instance died before settling: the credit is
+  // still reserved, and the call may have been served without being charged. It stays until
+  // a later call of that user runs short of credit (releaseExpiredHolds in billing.ts).
+  const stale = await prisma.$queryRaw<Row[]>`
+    SELECT "id", 0 AS "expected", "amountUsd" AS "actual", COUNT(*) OVER () AS "count"
+    FROM "CreditHold"
+    WHERE "expiresAt" < now() - ${STALE_HOLD_HOURS}::int * interval '1 hour'
+    ORDER BY "expiresAt"
     LIMIT ${SAMPLE}`;
 
   return [
     check("balance_vs_ledger", balances),
     check("held_vs_holds", holds),
     check("billed_vs_debited", debits),
+    check("stale_holds", stale),
   ];
 }
