@@ -1,0 +1,313 @@
+# 任务 9：Web3 / 加密货币支付接入方案（2026-12-22）
+
+> 目标：给 TakoAPI **每一个涉及资金的环节**定出加密支付的接法，并说明先后顺序和前置条件。
+> 状态：**2026-12-22 起按本文推荐项施工**，9A–9D 的代码默认全部关闭；9E 等律师结论，9F 按需。§3.1、§3.2 已修复。
+> 上线仍取决于 [§9 决策清单](#9-待决策清单) 的 C1（收款主体）与 C3（首批付费 agent）。
+> 基线：`main` @ `d8613b80`。外部资料查阅于 2026-12-22，链接附在对应位置；标 ⚠️ 的只有二手来源或搜索摘要，没有核对到原文。
+
+---
+
+## 1. 结论
+
+1. **两条通道覆盖所有环节，只收 USDC，先只上 Base。**
+   - 人充值：**托管收银台**（首选 Coinbase Business Checkouts），到账后写入现有 USD 余额。
+   - agent 按次付费：**x402**，在网关上直接用 HTTP 402 收款，不需要账号和 API key。
+2. **账本继续以 USD 计价。** 加密货币只是入金方式，不引入多币种余额，不发币，不写合约。
+3. **服务端不保存任何私钥。** 收款只需要一个地址；给发布者打款交给持牌服务商。
+4. **现在先不要写支付代码。** 线上 52 个可调用 agent **全部是 FREE**（[registry](https://takoapi.com/api/registry?format=json&kind=HOSTED&limit=1000) 实测），用户充了钱也没有地方花。第一个付费 agent 上架之前，多一种支付方式不会带来收入。
+5. **有两个现存计费 bug 必须先修**（§3，本地已复现）：失败的任务照样扣费；并发调用会把余额扣成负数。x402 会复用同一套判定，不修就会把错误搬到链上，而链上付款没有撤销。
+6. **收款主体在哪个国家决定能用哪家服务商，也决定能不能做。** 这是第一个要回答的问题（C1）。
+
+---
+
+## 2. 资金环节全景
+
+| # | 环节 | 现状（代码） | 加密方案 | 阶段 |
+|---|---|---|---|---|
+| P1 | **余额充值** | PayPal：[`topup/route.ts`](../src/app/api/billing/topup/route.ts) → `return` / `webhook` → [`captureAndCredit`](../src/lib/topup.ts) → [`applyTopUp`](../src/lib/billing.ts) | 托管收银台，USDC / USDT 付款，USDC 结算 | 9B |
+| P2 | **网关按次扣费** | 三条路由：[`message`](../src/app/v1/agents/[slug]/message/route.ts)、[`stream`](../src/app/v1/agents/[slug]/stream/route.ts)、[`chat/completions`](../src/app/v1/chat/completions/route.ts)。先 `reserveCredit` 预占，成功后扣余额 | x402 `exact`，先做非流式 | 9C |
+| P3 | **MCP `invoke_agent`** | [`mcp/tools.ts`](../src/lib/mcp/tools.ts) 转调 P2，必须带 key | x402 的 MCP 传输 | 9D |
+| P4 | **给发布者结算** | **没有实现**。只有 `LedgerType.PAYOUT` 枚举和一个界面标签；没有 `Payout` 表，也没有分成字段 | USDC 打款，走持牌服务商 | 9E |
+| P5 | **退款** | **没有实现**。只有 `REFUND` 枚举 | 调服务商退款 API，原路退回 | 9B |
+| P6 | **定价录入与展示** | [`submit-agent`](../src/app/[locale]/submit-agent/page.tsx)、[`AgentCard`](../src/components/ui/AgentCard.tsx)、[`registry`](../src/app/api/registry/route.ts)、`/docs` | 继续标 USD，增加 `paymentMethods` 字段 | 9C |
+| P7 | **上游 agent 自己收费** | 网关不转发上游的付款响应头，x402 agent 接进来也付不了款 | 透传，由调用方直接付给上游 | 9D |
+| P8 | **BYOK 抽成** | 只有 `byokSupported` 字段，没有计费 | 不单独做，沿用 P1 余额 | — |
+
+`grantCredit()`（人工加额）目前没有任何调用方，人工补款只能直接改库。加密充值出问题时一定会用到它，9A 需要补一个带 `AdminLog` 的管理入口。
+
+---
+
+## 3. 动工前必须处理的现存问题
+
+### 3.1 ✅ 已修复：失败的任务照样扣费
+
+本地用 mock 上游实测 `/v1/agents/{slug}/message` 和非流式 `/v1/chat/completions`，单价 $0.02，两者结果相同：
+
+| 上游返回的 A2A 任务状态 | 实际扣费 | 应该 |
+|---|---|---|
+| `completed` | $0.02 | $0.02 |
+| `failed` / `rejected` | **$0.02** | 0 |
+| `input-required` / `auth-required` | **$0.02** | 0（任务还没开始干活） |
+
+原因：扣费条件只看 `!errorCode && status < 400`，读到了 `taskState` 但没有用它。README 承诺「a call that fails … is not charged」，与实际不符。
+
+对加密支付的影响更大：[x402 的 A2A 传输](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/a2a.md)正是用 `input-required` 表示「请先付款」。不修的话，上游要求付款时我们会先收用户一次钱。
+
+**修复**：[`isBillableOutcome`](../src/lib/billing.ts) 统一判定，三条路由（含流式）共用，x402 也用它。`failed`、`rejected`、`canceled`、`input-required`、`auth-required`、`unknown` 不收费；`submitted`、`working` 仍收费，因为 agent 已接单。
+
+### 3.2 ✅ 已修复：并发透支
+
+余额只够 1 次调用，并发 10 次，**10 次全部成功，余额变成 -$0.18**。当时的 `checkCreditPreflight` 在注释里承认了这个竞态，但上限只有每 key 每分钟 120 次的限流。
+
+**修复**：`reserveCredit` 在调用上游前，用一条 SQL 同时完成「可用额度 = `balanceUsd - heldUsd` 够不够」的判断和预占（`CreditHold` 一行）；结算或失败时在同一事务里释放。
+
+- 预占不改 `balanceUsd`，所以「余额 = 账本合计」始终成立；另有「`heldUsd` = `CreditHold` 合计」。
+- 实例中途崩溃时，预占在「上游超时 + 60 秒」后过期，下次额度不足时自动清理。
+- **预占失败时拒绝调用（503），不再放行。** 以前余额读取出错会放行，而高并发恰好会触发这类错误。
+- 预占必须是单条语句。第一版用了交互式事务，等锁时占着连接；生产每个实例只有 2 个连接，结算因此超时，出现「调用成功但没扣到钱」。
+
+实测（正式构建、2 个连接、四种调用方式）：并发 60 次、余额够 5 次时，恰好成功 5 次且全部扣费。
+
+**顺带修复的两个问题**：
+- `chat/completions` 流式：上游单独发来一个不含文字的分块（如开头的 `working`）时，响应会永远挂住。
+- 流式：客户端在响应头返回前断开时，调用记录一直停在未结算。
+
+### 3.3 充值幂等依赖 PayPal，换服务商就失效
+
+`captureAndCredit` 先查 `providerRef` 再写入，两步之间没有数据库约束（`LedgerEntry.providerRef` 没有唯一索引）。PayPal 下不会出事，因为同一订单 PayPal 只允许 capture 一次。加密收银台只发「已到账」通知，**没有这道互斥**，webhook 重投和轮询同时到达就会入账两次。§6 的 `PaymentIntent` 用状态的条件更新解决。
+
+### 3.4 其他缺口
+
+- **没有服务条款、隐私政策和退款政策页面**（`src/app/[locale]` 下不存在）。接收付款前应当补上，服务商开户审核通常也会看。
+- **生产镜像是 `node:20-alpine`**。Node 20 已停止维护，CDP 的[卖家指南](https://docs.cdp.coinbase.com/x402/seller/quickstart)要求 Node 22 以上。`Dockerfile`、`Dockerfile.sync`、`.nvmrc` 需要一起升级。
+- **`PER_TOKEN` 实际按次收费**（`units` 恒为 1）。在接入真实计量之前，不要让它走 x402。
+
+---
+
+## 4. 选型
+
+### 4.1 充值（P1 / P5）
+
+| | **Coinbase Business Checkouts**（首选） | PayPal Pay with Crypto | Stripe 稳定币 |
+|---|---|---|---|
+| 商户所在地 | ⚠️ 第三方称仅[美国和新加坡](https://bcon.global/coinbase-commerce-alternatives/)，需开户确认 | [仅美国](https://developer.paypal.com/crypto) | [美国已开放；欧盟、香港、瑞士、墨西哥为私测](https://docs.stripe.com/payments/stablecoin-payments) |
+| 买家付什么 | [USDC / USDT](https://docs.cdp.coinbase.com/coinbase-business/checkout-apis/accept-x402-payments) | 约 100 种币 | USDC 为主 |
+| 我们收到 | USDC | 美元，进现有 PayPal 余额 | 本币，进 Stripe 余额 |
+| 费率 | [创建付款链接时才显示](https://docs.cdp.coinbase.com/coinbase-business/checkout-apis/overview) | [1.5%](https://www.paypal.com/us/business/paypal-business-fees)（2026-08-01 起） | [1.5%](https://stripe.com/pricing/local-payment-methods) |
+| 退款 | API，支持部分退款 | API，[以 PYUSD 退回](https://developer.paypal.com/crypto) | API，退回原钱包 |
+| agent 能自己充值 | ✅ 每个订单附带 `x402_url` | ❌ | 需另接 MPP |
+| 接入量 | 新增一个服务商 | 改现有 PayPal 代码 | 新增一个服务商 |
+
+**选 Coinbase 的理由**：同一个订单同时给人一个付款页、给 agent 一个可编程付款地址，P1 一次做完两种用户。同类产品 [OpenRouter 的加密充值](https://openrouter.ai/docs/guides/crypto-api)用的也是它，收 5% 手续费，最低 $5，且加密付款[不可退款](https://openrouter.ai/docs/faq)。
+
+**什么时候改选别的**：
+- 主体在美国，且希望不碰 USDC、不增加服务商 → PayPal Pay with Crypto。
+- 主体在欧盟、香港、瑞士 → 申请 Stripe 私测。
+
+> **PayPal 不是打开开关就能用。** 加密订单必须设 [`ORDER_COMPLETE_ON_PAYMENT_APPROVAL`](https://developer.paypal.com/docs/checkout/apm/crypto/orders-api/)，由 PayPal **自动 capture**。我们的 `captureAndCredit` 会再调一次 capture，报错后返回 `failed`，**钱收了但不入账**；而 webhook 只处理 `CHECKOUT.ORDER.APPROVED`，不处理真正的到账事件 `PAYMENT.CAPTURE.COMPLETED`。两处都要改，创建订单时还要传买家姓名。
+
+**不采用**：旧版 Coinbase Commerce（API 已停用，OpenRouter 的对应接口现在返回 410）；自建收款地址加链上监听（要自己处理私钥、确认数、少付多付和制裁筛查，没有对应收益）。
+
+### 4.2 网关按次付费（P2 / P3 / P7）：x402
+
+[x402 v2](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md) 用 HTTP 402 完成报价和付款，对 [HTTP](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/http.md)、[MCP](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/mcp.md)、[A2A](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/a2a.md) 都有传输规范，正好是 TakoAPI 的三个入口。
+
+| 选择 | 决定 | 理由 |
+|---|---|---|
+| 结算服务（facilitator） | [CDP](https://docs.cdp.coinbase.com/x402/seller/facilitator) | 内置 OFAC / KYT 筛查；每月前 1,000 笔免费，之后每笔 $0.001 |
+| 网络与币种 | Base + USDC | CDP 三种方案都支持；买家不需要持有 gas。Solana 留到有需求再加 |
+| 付款方案 | `exact` | 适合固定单价。USDC 有 6 位小数，和 `unitPriceUsd Decimal(12,6)` 一一对应，没有舍入 |
+| 付款时序 | `authorization`（先验证、再调用、后结算） | 失败时不结算，保住「失败不收费」。另一种 `upfront` 先收钱，失败要在协议外退款 |
+| 代码 | 官方 SDK `@x402/core`、`@x402/evm` | 不手写。一项[针对 15 家 facilitator 的研究](https://arxiv.org/abs/2607.19545)发现每家都有违反安全规则的实现 |
+
+**单价太低时不划算**（超出免费额度后，每笔 $0.001 由平台承担）：
+
+| 单价 | $0.005 | $0.01 | $0.02 | $0.10 | $1.00 |
+|---|---|---|---|---|---|
+| 结算成本占比 | 20% | 10% | 5% | 1% | 0.1% |
+
+所以 **x402 `exact` 只对单价 ≥ $0.02 的 agent 开放**，更便宜的走余额。以后量大了再上 [`batch-settlement`](https://github.com/x402-foundation/x402/blob/main/specs/schemes/batch-settlement/scheme_batch_settlement.md)（每张凭证 $0.0001）。
+
+**MPP 暂不做。** Stripe 与 Tempo 推出的 [Machine Payments Protocol](https://mpp.dev/faq) 同样基于 402，还支持银行卡；OpenRouter 已经用它[让 agent 购买额度](https://openrouter.ai/api/v1/credits/purchases/setup)。它与 x402 的 `exact` 兼容，以后可以加在同一个端点上，不影响现在的选择。
+
+### 4.3 发布者结算（P4）
+
+| 方案 | 做法 | 评价 |
+|---|---|---|
+| **A. 平台代收，定期打款**（建议） | 收入记在发布者名下，按月通过持牌服务商打 USDC | 能抽成、能退款；需要代收协议、身份核验和税务资料 |
+| B. 直接付给发布者 | x402 的 `payTo` 填发布者钱包 | 平台不碰钱，但 Base 上 `exact` 只有一个收款方，**收不到平台费**，也无法代为退款 |
+
+打款服务候选：[Stripe Connect 稳定币打款](https://docs.stripe.com/connect/stablecoin-payouts)（美国平台，私测）、[Coinbase Transfers](https://docs.cdp.coinbase.com/payments/transfers/overview)（需商务联系）。
+
+> **现状提醒**：发布者今天就可以在 `/submit-agent` 填收费价格，但平台没有任何「欠发布者多少钱」的记录。在 P4 上线之前，收费 agent 只应是**自营的，或已签线下协议的**。
+
+---
+
+## 5. 流程设计
+
+### 5.1 充值
+
+```
+Dashboard ──POST /api/billing/topup {amountUsd, rail}──▶ 写 PaymentIntent(CREATED)
+                                                         创建 Checkout（X-Idempotency-Key = intent.id，metadata.intentId）
+          ◀──────────── 付款链接 ────────────────────────
+用户在 Coinbase 页面付款
+Coinbase ──webhook checkout.payment.success──▶ 验签 → 重新 GET 订单确认 COMPLETED 与金额
+                                               → 同一事务：PaymentIntent 置 SETTLED + applyTopUp
+对账任务 ──每 10 分钟扫 PENDING──────────────▶ 走同一个入账函数（webhook 丢失时兜底）
+```
+
+- **跳回页面不等于到账。** 用户返回时订单可能仍是 `ACTIVE`，[官方要求](https://docs.cdp.coinbase.com/coinbase-business/checkout-apis/webhooks)以 webhook 或查询结果为准。界面要有「等待链上确认」状态，不能直接显示成功。
+- 入账金额取**服务商返回的实际金额**，与 `PaymentIntent` 不一致就停下报警，不自动入账。
+- `rail` 缺省为 `paypal`，现有前端不受影响。
+
+### 5.2 网关 x402
+
+```
+无 key、无付款 ──▶ 免费 agent：401（维持现状，避免绕过 key 限流）
+                   付费 agent：402 + PAYMENT-REQUIRED（base64 报价）
+有 key、余额不足 ─▶ 402，响应体不变，额外带上 PAYMENT-REQUIRED
+带 PAYMENT-SIGNATURE：
+  1. 用当前单价在服务端重新生成报价，与 accepted 逐项比对，不符则重新返回 402
+  2. facilitator /verify
+  3. 写 X402Payment(CLAIMED)，唯一键 (network, asset, payer, nonce)，冲突则 409 ◀ 必须在调上游之前
+  4. 调用上游 agent
+  5. isBillableOutcome 为否 ─▶ 不结算，置 VOID，返回上游结果
+     为是 ─▶ facilitator /settle ─▶ SETTLED，返回结果 + PAYMENT-RESPONSE
+```
+
+关键点：
+
+- **第 3 步防重放。** 同一签名并发提交时，`/verify` 对每个请求都会通过，因为链上还没有动账。[一项针对 x402 的安全分析](https://arxiv.org/abs/2605.30998)把「重复结算竞态」和「跨资源替换」列为主要缺陷。唯一键解决前者，第 1 步的服务端报价解决后者。
+- **签名有效期要长于调用时间。** 上游超时 30 秒，`maxTimeoutSeconds` 设 120，否则调用成功后签名已经过期。
+- **`settlement_pending` 不是失败。** [CDP 明确要求](https://docs.cdp.coinbase.com/x402/seller/settlement-pending)此时不能让买家重新付款，否则可能重复收费。处理：单价 ≤ $1 时先返回结果，记为 `PENDING` 交给对账任务；超过 $1 的 agent 暂不开放 x402。
+- **结算失败**：不返回上游结果，回 402 并在 `PAYMENT-RESPONSE` 写明原因。损失上限是一次上游调用。
+- **流式暂不支持 x402。** 响应头要在内容之前发出，而流结束前还不知道能不能结算。`stream` 路由返回 402 时提示改用 `/message` 或余额。
+- **限流**：验证前按 IP，验证后按付款地址。
+- **CORS**（[`next.config.ts`](../next.config.ts)）：`Allow-Headers` 加 `PAYMENT-SIGNATURE`，新增 `Expose-Headers: PAYMENT-REQUIRED, PAYMENT-RESPONSE`。否则浏览器客户端读不到报价。
+
+### 5.3 MCP 与上游收费
+
+- **MCP**：`invoke_agent` 把网关的 402 转成 `isError: true` 加 `structuredContent`，并接收 `_meta["x402/payment"]`。[`McpTool.invoke`](../src/lib/mcp/tools.ts) 现在只能返回字符串，需要改成结构化结果。
+- **上游自己收费的 agent**：`Agent` 增加 `paymentMode: PLATFORM | UPSTREAM_X402`。后者由网关原样转发付款头和 A2A 的 `x402.payment.*` 元数据，平台不收费、不经手资金。识别依据是 AgentCard 里的 [a2a-x402 扩展声明](https://github.com/google-agentic-commerce/a2a-x402/blob/main/spec/v0.2/spec.md)，导入时目前没有读取。
+
+---
+
+## 6. 数据模型（草案）
+
+```prisma
+enum PaymentRail   { PAYPAL  COINBASE_CHECKOUT }
+enum PaymentStatus { CREATED  PENDING  SETTLED  FAILED  EXPIRED  REFUNDED }
+enum X402Status    { CLAIMED  PENDING  SETTLED  VOID  FAILED }
+
+model PaymentIntent {                       // 一笔充值订单（P1 / P5）
+  id           String        @id @default(uuid()) // 兼作 Coinbase 幂等键，要求 UUID v4
+  userId       String
+  rail         PaymentRail
+  providerRef  String?                      // PayPal order id / Checkout id
+  amountUsd    Decimal       @db.Decimal(14, 6)
+  feeUsd       Decimal       @db.Decimal(14, 6)
+  asset        String?                      // USDC / USDT
+  network      String?                      // CAIP-2，如 eip155:8453
+  txHash       String?
+  status       PaymentStatus @default(CREATED)
+  createdAt    DateTime      @default(now())
+  settledAt    DateTime?
+  @@unique([rail, providerRef])
+  @@index([status, createdAt])
+}
+
+model X402Payment {                         // 一次按次付款（P2 / P3），没有账号也能记录
+  id           String     @id @default(cuid())
+  network      String
+  asset        String
+  payer        String
+  nonce        String
+  payTo        String
+  amountUsd    Decimal    @db.Decimal(14, 6)
+  agentId      String
+  invocationId String?    @unique
+  userId       String?                      // 同时带了 key 时用于归属
+  txHash       String?
+  status       X402Status @default(CLAIMED)
+  createdAt    DateTime   @default(now())
+  settledAt    DateTime?
+  @@unique([network, asset, payer, nonce])  // 防重放
+  @@index([status, createdAt])
+}
+```
+
+- **入账防重**：`updateMany({ where: { id, status: { in: [CREATED, PENDING] } }, data: { status: SETTLED } })`，返回 1 才在同一事务里写账本。
+- **x402 不写 `LedgerEntry`。** 那张表的 `userId` 必填，且与 `CreditBalance` 逐用户对平，匿名付款放进去会破坏对账。
+- 因此 [analytics-plan §7.4](analytics-plan-2026-08-21.md) 的「营收只从 `LedgerEntry` 数」要改为 **`LedgerEntry` + `X402Payment(SETTLED)`**；其中 `Σ Invocation.billedUsd = -Σ DEBIT` 的检查要排除 x402 调用。
+- **发布者收入必须与充值余额分开存放。** 充值余额只能消费、不能提现。一旦可以提现，它的法律性质会变（§7）。
+- 迁移只做新增，按 [HANDOFF §5](agent-marketplace/HANDOFF.md) 用 `db execute` 应用到生产。
+
+---
+
+## 7. 合规
+
+> 以下是工程侧整理的风险点，**不是法律意见**。标「需律师」的，上线前要有书面结论。
+
+| 地区 | 事实 | 对我们的要求 |
+|---|---|---|
+| **中国大陆** | [银发〔2026〕42 号](https://www.pbc.gov.cn/tiaofasi/144941/3581332/2026020619591971323/index.html)（2026-02-06）：虚拟货币相关业务属非法金融活动；境外主体不得非法向境内主体提供相关服务；互联网企业不得为其提供展示、营销和付费导流 | 对大陆 IP 关闭加密入口；`/zh` 页面不宣传。**若运营者或主体在大陆：需律师，结论出来之前不上线** |
+| **美国** | [31 CFR 1010.100(ff)(5)(ii)](https://www.law.cornell.edu/cfr/text/31/1010.100) 对「为自己销售的服务收款」和支付处理商有排除，但要看具体事实；同条对单日不超过 $2,000 的封闭式预付额度也有排除 | P1、P2 风险较低；**P4 代收再打款是主要风险点，需律师**。给单个账户余额设 $2,000 上限 |
+| **美国 GENIUS 法案** | [法案文本](https://www.congress.gov/119/plaws/publ27/PLAW-119publ27.htm)：最迟 2027-01-18 生效；[OCC](https://www.occ.gov/news-issuances/news-releases/2026/nr-occ-2026-92.html) 与 [FDIC](https://www.fdic.gov/news/press-releases/2026/fdic-board-approves-final-rule-implementing-genius-act) ⚠️ 已出最终规则。约束对象主要是发行方和数字资产服务商 | 只收 USDC，不自行兑换，跟踪后续规则 |
+| **欧盟** | MiCA 过渡期 [2026-07-01 结束](https://www.zyphe.com/resources/news/mica-transitional-period-ends-july-2026) ⚠️ | 不提供托管、兑换和转账，只通过持牌服务商收款 |
+
+其他：
+
+- **制裁筛查**由 Coinbase 和 CDP 完成；P4 打款前要对收款方单独筛查。
+- **退款只退回原付款钱包**，不接受用户另填地址，避免被用来洗钱。
+- **记账**：每笔保存美元金额、币种、网络、`txHash` 和时间。
+- **地理限制需要可靠的国家信息。** 应用现在没有读取这类请求头，要先确认入口层能否提供。语言不能代替地区。
+
+---
+
+## 8. 分阶段计划
+
+沿用现有约定：每阶段完成后停下验收。
+
+| 阶段 | 内容 | 验收标准 |
+|---|---|---|
+| **9A 前置**（不含加密） | 修 §3.1、§3.2；`isBillableOutcome` 单测；管理员加额入口；条款与退款政策页；Node 22；每日账本对账 | 5 种任务状态扣费正确；并发 10 次、余额够 1 次时只成功 1 次；**至少 1 个付费 agent 上架并有真实调用** |
+| **9B 充值** | `PaymentIntent`；`rail` 抽象；Coinbase Checkouts 创建、webhook、退款；对账任务；Dashboard 加支付方式和「等待确认」；15 个语言文件 | [沙盒](https://docs.cdp.coinbase.com/coinbase-business/checkout-apis/sandbox)走通付款、过期、退款；同一 webhook 重投 5 次只入账 1 次；关掉 webhook 后由对账补上；PayPal 流程无回归 |
+| **9C 网关 x402** | `src/lib/x402.ts`；`message` 与非流式 `chat/completions`；CORS；registry 与 `/docs` 展示付款方式 | Base Sepolia 上无 key 完成一次付费调用；同一签名并发 10 次只调上游 1 次；上游失败时链上无扣款；模拟 `settlement_pending` 不重复收费 |
+| **9D MCP 与透传** | MCP 传输；`UPSTREAM_X402`；登记到 [Bazaar](https://docs.cdp.coinbase.com/x402/seller/get-discovered) | MCP 客户端完成一次付费工具调用 |
+| **9E 发布者结算** | 收入账、`Payout`、身份与税务资料、打款 | 律师结论到位；收入、打款、平台费三方对平 |
+| **9F 按需** | Solana、`batch-settlement`、流式、MPP | 有真实需求再启动 |
+
+9B 与 9C 互不依赖。若首批付费 agent 的调用方主要是其他 agent，可以先做 9C。
+
+**配置**（全部进 Secret Manager，并在 `cloudbuild.yaml` 用 `--update-secrets` 绑定）：
+
+| 变量 | 用途 | 缺省行为 |
+|---|---|---|
+| `CDP_API_KEY_ID` / `CDP_API_KEY_SECRET` | Checkouts 与 facilitator 鉴权 | 不显示加密选项，与 `paypalConfigured()` 一致 |
+| `COINBASE_WEBHOOK_SECRET` | webhook 验签 | 拒绝所有 webhook |
+| `X402_ENABLED` | 总开关，可随时关闭 | 关 |
+| `X402_NETWORK` | `eip155:84532` 测试 / `eip155:8453` 生产 | 测试网 |
+| `X402_PAY_TO` | 收款地址，使用 Coinbase Business 充值地址 | 不启用 |
+
+测试网开发可以用公共 facilitator `https://x402.org/facilitator`（实测支持 Base Sepolia 的 `exact`），不需要任何账号。
+
+**回滚**：关闭 `X402_ENABLED` 或移除 CDP 凭据即可停止新付款。对账任务要继续运行，直到没有 `PENDING` 记录。
+
+**监控**：`PENDING` 超过 30 分钟、金额不一致、webhook 验签失败、结算失败率超过 2%，四项告警。
+
+---
+
+## 9. 待决策清单
+
+| # | 问题 | 建议 | 影响 |
+|---|---|---|---|
+| **C1** | 收款主体在哪个国家，是公司还是个人？ | 用美国或新加坡公司；主体在大陆则先不做 | **决定其余一切**，包括服务商和能否上线 |
+| C2 ✅ | 是否推翻「x402 仅观察」（[00 §9](agent-marketplace/00-vision-and-positioning.md)、[03 §13](agent-marketplace/03-technical-architecture.md)）？ | 是。协议已到 v2，HTTP、MCP、A2A 都有规范 | 不同意则只做 9A 与 9B |
+| C3 | 首批付费 agent 从哪来？ | 先自营 1–2 个，单价 ≥ $0.02 | 没有付费 agent，后面各阶段都没有收入 |
+| C4 | 充值服务商？ | Coinbase Business Checkouts | 见 §4.1 的改选条件 |
+| C5 | 加密充值能否退款？ | 24 小时内未使用部分可退，手续费不退 | 比 OpenRouter 宽松，客服成本略高 |
+| C6 | x402 调用的平台费怎么收？ | 从发布者分成里扣 5%，与充值费率一致；不向调用方加价 | 决定 9E 的分成公式 |
+| C7 | 发布者结算用代收还是直付？ | 代收（方案 A），等律师结论 | 决定 9E 能否启动 |
+
+拍板 C1–C3 后即可开始 9A。9A 不涉及加密货币，**即使最终决定不做加密支付也值得做**。
