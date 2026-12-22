@@ -72,7 +72,14 @@ beforeEach(() => {
       eth_chainId: () => toHex(node.chainId),
       eth_getBlockByNumber: () => ({ number: toHex(HEAD), timestamp: toHex(node.time), hash: pad("0x1"), transactions: [] }),
       eth_call: () => pad(node.used ? "0x1" : "0x0"),
-      eth_getLogs: () => (params[0].topics[0] === usedTopic ? node.used_logs : node.canceled_logs),
+      // The log sits in block HEAD - 270, and like the public nodes this one searches no
+      // more than 200 blocks at once.
+      eth_getLogs: () => {
+        const [from, to] = [Number(params[0].fromBlock), Number(params[0].toBlock)];
+        if (to - from >= 200) throw new Error("eth_getLogs is limited to a 200 range");
+        if (HEAD - 270 < from || HEAD - 270 > to) return [];
+        return params[0].topics[0] === usedTopic ? node.used_logs : node.canceled_logs;
+      },
       eth_getTransactionReceipt: () => ({ transactionHash: tx, status: "0x1", blockNumber: toHex(HEAD - 270), logs: node.receipt_logs }),
     }[method as string]!();
     return Response.json({ jsonrpc: "2.0", id, result });
@@ -84,10 +91,16 @@ const fate = async (changes: Partial<Authorization> = {}) => (await chainReader(
 describe("chainReader", () => {
   it("finds the transaction that paid us, looking only around the time of the call", async () => {
     expect(await fate()).toEqual({ fate: "paid", txHash: tx });
-    const search = calls.find((c) => c.method === "eth_getLogs")!.params[0] as { fromBlock: Hex; toBlock: Hex; topics: Hex[] };
+    const searches = () =>
+      calls.filter((c) => c.method === "eth_getLogs").map((c) => c.params[0] as { fromBlock: Hex; toBlock: Hex; topics: Hex[] });
+    const ranges = () => searches().map((s) => [Number(s.fromBlock) - HEAD, Number(s.toBlock) - HEAD]);
     // 600 to 480 seconds ago is 300 to 240 blocks, with 150 to spare on either side.
-    expect([Number(search.fromBlock), Number(search.toBlock)]).toEqual([HEAD - 450, HEAD - 90]);
-    expect(search.topics.slice(1)).toEqual([pad(payer), nonce]);
+    expect(ranges()).toEqual([[-450, -251]]);
+    expect(searches()[0].topics.slice(1)).toEqual([pad(payer), nonce]);
+    calls.length = 0;
+    node.used_logs = [];
+    await fate();
+    expect(ranges()).toEqual([[-450, -251], [-250, -90], [-450, -251], [-250, -90]]);
   });
 
   it("reads the authorization at the very block whose clock it compares", async () => {

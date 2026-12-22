@@ -36,6 +36,8 @@ const transferEvent = parseAbi(["event Transfer(address indexed from, address in
 // this much room on both sides.
 const BLOCK_SECONDS = 2;
 const SEARCH_MARGIN_BLOCKS = 150;
+/** The public Base nodes refuse to search more than 200 blocks at a time. */
+const SEARCH_STEP_BLOCKS = BigInt(200);
 
 /**
  * A reader for one network. Throws when the node cannot be reached or serves another chain:
@@ -75,21 +77,29 @@ export async function chainReader(network: X402Network): Promise<ReadAuthorizati
     const blockNear = (time: number) => head.number - BigInt(Math.floor((headTime - time) / 1000 / BLOCK_SECONDS));
     const earliest = blockNear(claimedAt.getTime()) - BigInt(SEARCH_MARGIN_BLOCKS);
     const latest = blockNear(validBefore.getTime()) + BigInt(SEARCH_MARGIN_BLOCKS);
-    const search = {
-      address,
-      args: { authorizer: payer as Hex, nonce: nonce as Hex },
-      fromBlock: earliest > BigInt(0) ? earliest : BigInt(0),
-      toBlock: latest < head.number ? latest : head.number,
+    const end = latest < head.number ? latest : head.number;
+    const find = async (event: typeof authorizationUsed | typeof authorizationCanceled) => {
+      for (let fromBlock = earliest; fromBlock <= end; fromBlock += SEARCH_STEP_BLOCKS) {
+        const stepEnd = fromBlock + SEARCH_STEP_BLOCKS - BigInt(1);
+        const [log] = await client.getLogs({
+          address,
+          event,
+          args: { authorizer: payer as Hex, nonce: nonce as Hex },
+          fromBlock,
+          toBlock: stepEnd < end ? stepEnd : end,
+        });
+        if (log) return log.transactionHash;
+      }
+      return null;
     };
-    const [use] = await client.getLogs({ ...search, event: authorizationUsed });
-    if (!use) {
-      const [cancellation] = await client.getLogs({ ...search, event: authorizationCanceled });
-      return cancellation
+    const usedBy = await find(authorizationUsed);
+    if (!usedBy) {
+      return (await find(authorizationCanceled))
         ? { fate: "dead", reason: "authorization_canceled" }
         : { fate: "open", reason: "transaction_not_found" };
     }
 
-    const receipt = await client.getTransactionReceipt({ hash: use.transactionHash });
+    const receipt = await client.getTransactionReceipt({ hash: usedBy });
     const transfers = parseEventLogs({ abi: transferEvent, logs: receipt.logs });
     const paidUs = transfers.some(
       (t) =>
