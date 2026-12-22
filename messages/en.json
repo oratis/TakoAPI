@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Calls that fail are not charged. A 4xx or 5xx from the agent, a timeout, an unreachable endpoint or a JSON-RPC error all record the attempt and bill nothing.",
     "limitsBillingStreams": "Streams are charged only when they complete. A stream that is aborted, times out, fails mid-flight, or that you disconnect from early is recorded and not billed.",
     "limitsBillingLedger": "Every charge writes an immutable ledger entry against the invocation that caused it. Balance, ledger and per-call usage are all in your <link>dashboard</link>."
+  },
+  "Legal": {
+    "termsTitle": "Terms of service",
+    "termsDescription": "The terms for using TakoAPI, its agent gateway and prepaid credit.",
+    "privacyTitle": "Privacy policy",
+    "privacyDescription": "What TakoAPI stores about you, why, and who else receives it.",
+    "refundsTitle": "Refund policy",
+    "refundsDescription": "When a TakoAPI top-up can be refunded, and how to ask.",
+    "lastUpdated": "Last updated {date}",
+    "languageNotice": "The English version is binding.",
+    "operatorPending": "The operator’s details have not been published yet. This text is provisional until they are."
   }
 }

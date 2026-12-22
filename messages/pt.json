@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Invocações que falham não são cobradas. Um 4xx ou 5xx vindo do agente, um timeout, um endpoint inacessível ou um erro JSON-RPC registram a tentativa e não geram cobrança.",
     "limitsBillingStreams": "Streams só são cobrados quando terminam. Um stream abortado, que expira, que falha no meio ou do qual você se desconecta antes do fim é registrado e não é cobrado.",
     "limitsBillingLedger": "Toda cobrança grava um lançamento imutável no extrato, vinculado à invocação que a originou. Saldo, extrato e uso por invocação estão no seu <link>painel</link>."
+  },
+  "Legal": {
+    "termsTitle": "Termos de serviço",
+    "termsDescription": "Os termos de uso do TakoAPI, do gateway de agentes e do crédito pré-pago.",
+    "privacyTitle": "Política de privacidade",
+    "privacyDescription": "O que o TakoAPI guarda sobre você, por quê e quem mais recebe.",
+    "refundsTitle": "Política de reembolso",
+    "refundsDescription": "Quando uma recarga do TakoAPI pode ser reembolsada e como pedir.",
+    "lastUpdated": "Última atualização: {date}",
+    "languageNotice": "O texto está disponível apenas em inglês; a versão em inglês é a que vale.",
+    "operatorPending": "Os dados do operador ainda não foram publicados. Até lá, este texto é provisório."
   }
 }

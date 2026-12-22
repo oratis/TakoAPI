@@ -1,9 +1,11 @@
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
+import { OPERATOR } from "@/lib/legal";
 import { SITE_URL } from "@/lib/seo";
 
 export default async function Footer() {
   const t = await getTranslations("Footer");
+  const tLegal = await getTranslations("Legal");
   const year = String(new Date().getFullYear());
 
   const platform = [
@@ -21,6 +23,15 @@ export default async function Footer() {
     { href: "https://a2aproject.github.io/A2A/", label: t("a2aSpec"), external: true },
     { href: "https://github.com/oratis/TakoAPI", label: t("github"), external: true },
   ];
+
+  // Not linked until they name who is behind the site; see OPERATOR.
+  const legal = OPERATOR
+    ? [
+        { href: "/terms", label: tLegal("termsTitle") },
+        { href: "/privacy", label: tLegal("privacyTitle") },
+        { href: "/refunds", label: tLegal("refundsTitle") },
+      ]
+    : [];
 
   return (
     <footer className="bg-gray-50 border-t border-gray-200 mt-auto">
@@ -73,6 +84,17 @@ export default async function Footer() {
           </div>
         </div>
         <div className="border-t border-gray-200 mt-8 pt-8 text-center">
+          {legal.length > 0 && (
+            <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2 mb-4">
+              {legal.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className="text-xs text-gray-600 hover:text-gray-900">
+                    {l.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="text-xs text-gray-600">{t("copyright", { year })}</p>
         </div>
       </div>

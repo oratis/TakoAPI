@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Fehlgeschlagene Aufrufe werden nicht abgerechnet. Ein 4xx oder 5xx vom Agenten, ein Timeout, ein nicht erreichbarer Endpunkt oder ein JSON-RPC-Fehler halten den Versuch fest und kosten nichts.",
     "limitsBillingStreams": "Streams werden nur abgerechnet, wenn sie vollständig durchlaufen. Ein Stream, der abbricht, in einen Timeout läuft, mittendrin fehlschlägt oder den du früh trennst, wird erfasst und nicht abgerechnet.",
     "limitsBillingLedger": "Jede Gebühr schreibt einen unveränderlichen Ledger-Eintrag zum verursachenden Aufruf. Saldo, Ledger und die Nutzung pro Aufruf findest du in deinem <link>Dashboard</link>."
+  },
+  "Legal": {
+    "termsTitle": "Nutzungsbedingungen",
+    "termsDescription": "Die Bedingungen für TakoAPI, das Agent-Gateway und Prepaid-Guthaben.",
+    "privacyTitle": "Datenschutzerklärung",
+    "privacyDescription": "Was TakoAPI über dich speichert, wozu und wer es noch erhält.",
+    "refundsTitle": "Erstattungsrichtlinie",
+    "refundsDescription": "Wann eine Aufladung bei TakoAPI erstattet werden kann und wie du sie beantragst.",
+    "lastUpdated": "Zuletzt aktualisiert: {date}",
+    "languageNotice": "Der Text liegt nur auf Englisch vor; die englische Fassung ist verbindlich.",
+    "operatorPending": "Die Angaben zum Betreiber sind noch nicht veröffentlicht. Bis dahin ist dieser Text vorläufig."
   }
 }

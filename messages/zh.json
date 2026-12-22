@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "失败的调用不计费。智能体返回 4xx 或 5xx、超时、端点不可达或 JSON-RPC 错误,都只记录这次尝试,不产生费用。",
     "limitsBillingStreams": "流式调用只有正常结束才计费。中断、超时、中途失败,或者你提前断开的流,都会被记录但不计费。",
     "limitsBillingLedger": "每一笔扣费都会针对触发它的那次调用写入一条不可变的账目记录。余额、账目和逐次调用的用量都在<link>控制台</link>里。"
+  },
+  "Legal": {
+    "termsTitle": "服务条款",
+    "termsDescription": "使用 TakoAPI、agent 网关和预付额度的条款。",
+    "privacyTitle": "隐私政策",
+    "privacyDescription": "TakoAPI 保存哪些与你有关的数据、用途，以及谁会收到。",
+    "refundsTitle": "退款政策",
+    "refundsDescription": "TakoAPI 充值在什么情况下可以退款，以及如何申请。",
+    "lastUpdated": "最后更新：{date}",
+    "languageNotice": "本译文仅供参考，以英文版为准。",
+    "operatorPending": "运营者信息尚未公布，在此之前本文为暂定版本。"
   }
 }

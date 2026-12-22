@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Les appels en échec ne sont pas facturés. Un 4xx ou 5xx de l'agent, un délai dépassé, un endpoint injoignable ou une erreur JSON-RPC enregistrent la tentative sans rien facturer.",
     "limitsBillingStreams": "Les streams ne sont facturés que lorsqu'ils vont à leur terme. Un stream interrompu, expiré, en échec en cours de route, ou dont tu te déconnectes trop tôt est enregistré mais non facturé.",
     "limitsBillingLedger": "Chaque facturation écrit une entrée de registre immuable rattachée à l'invocation qui l'a provoquée. Solde, registre et utilisation par appel sont tous dans ton <link>tableau de bord</link>."
+  },
+  "Legal": {
+    "termsTitle": "Conditions d’utilisation",
+    "termsDescription": "Les conditions d’utilisation de TakoAPI, de sa passerelle d’agents et du crédit prépayé.",
+    "privacyTitle": "Politique de confidentialité",
+    "privacyDescription": "Ce que TakoAPI conserve à votre sujet, pourquoi, et qui d’autre le reçoit.",
+    "refundsTitle": "Politique de remboursement",
+    "refundsDescription": "Quand un rechargement TakoAPI peut être remboursé, et comment en faire la demande.",
+    "lastUpdated": "Dernière mise à jour : {date}",
+    "languageNotice": "Le texte n’est disponible qu’en anglais ; la version anglaise fait foi.",
+    "operatorPending": "Les coordonnées de l’exploitant ne sont pas encore publiées. D’ici là, ce texte est provisoire."
   }
 }

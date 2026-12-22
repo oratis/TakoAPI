@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Las invocaciones que fallan no se cobran. Un 4xx o 5xx del agente, un tiempo de espera agotado, un endpoint inalcanzable o un error JSON-RPC registran el intento y no facturan nada.",
     "limitsBillingStreams": "Los streams solo se cobran cuando se completan. Un stream que se aborta, expira, falla a mitad o del que te desconectas antes de tiempo se registra y no se factura.",
     "limitsBillingLedger": "Cada cargo escribe una entrada inmutable en el libro de movimientos, asociada a la invocación que lo provocó. El saldo, el libro de movimientos y el uso por invocación están todos en tu <link>panel</link>."
+  },
+  "Legal": {
+    "termsTitle": "Términos del servicio",
+    "termsDescription": "Las condiciones de uso de TakoAPI, su pasarela de agentes y el crédito prepago.",
+    "privacyTitle": "Política de privacidad",
+    "privacyDescription": "Qué guarda TakoAPI sobre ti, para qué y quién más lo recibe.",
+    "refundsTitle": "Política de reembolsos",
+    "refundsDescription": "Cuándo se puede reembolsar una recarga de TakoAPI y cómo solicitarlo.",
+    "lastUpdated": "Última actualización: {date}",
+    "languageNotice": "El texto solo está disponible en inglés; la versión inglesa es la vinculante.",
+    "operatorPending": "Los datos del operador aún no se han publicado. Hasta entonces, este texto es provisional."
   }
 }

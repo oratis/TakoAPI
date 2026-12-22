@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Le chiamate non riuscite non vengono addebitate. Un 4xx o 5xx dall'agente, un timeout, un endpoint irraggiungibile o un errore JSON-RPC registrano il tentativo e non fatturano nulla.",
     "limitsBillingStreams": "Gli stream vengono addebitati solo quando si completano. Uno stream interrotto, andato in timeout, fallito a metà o da cui ti disconnetti in anticipo viene registrato ma non fatturato.",
     "limitsBillingLedger": "Ogni addebito scrive una voce di registro immutabile associata all'invocazione che l'ha generata. Saldo, registro e utilizzo per chiamata sono tutti nella tua <link>dashboard</link>."
+  },
+  "Legal": {
+    "termsTitle": "Termini di servizio",
+    "termsDescription": "Le condizioni d’uso di TakoAPI, del gateway per agenti e del credito prepagato.",
+    "privacyTitle": "Informativa sulla privacy",
+    "privacyDescription": "Che cosa conserva TakoAPI su di te, perché e chi altro lo riceve.",
+    "refundsTitle": "Politica di rimborso",
+    "refundsDescription": "Quando una ricarica TakoAPI può essere rimborsata e come chiederlo.",
+    "lastUpdated": "Ultimo aggiornamento: {date}",
+    "languageNotice": "Il testo è disponibile solo in inglese; fa fede la versione inglese.",
+    "operatorPending": "I dati del gestore non sono ancora stati pubblicati. Fino ad allora questo testo è provvisorio."
   }
 }

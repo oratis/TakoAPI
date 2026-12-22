@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "실패한 호출은 과금되지 않습니다. 에이전트의 4xx·5xx, 타임아웃, 연결할 수 없는 엔드포인트, JSON-RPC 오류는 모두 시도만 기록되고 요금은 청구되지 않습니다.",
     "limitsBillingStreams": "스트림은 완료되었을 때만 과금됩니다. 중단되거나, 타임아웃되거나, 도중에 실패하거나, 사용자가 먼저 연결을 끊은 스트림은 기록만 되고 과금되지 않습니다.",
     "limitsBillingLedger": "모든 과금은 그 원인이 된 호출에 대해 변경 불가능한 원장 항목을 남깁니다. 잔액, 원장, 호출별 사용량은 모두 <link>대시보드</link>에서 확인할 수 있습니다."
+  },
+  "Legal": {
+    "termsTitle": "서비스 약관",
+    "termsDescription": "TakoAPI, 에이전트 게이트웨이 및 선불 크레딧 이용 약관입니다.",
+    "privacyTitle": "개인정보 처리방침",
+    "privacyDescription": "TakoAPI가 저장하는 정보와 그 목적, 제공받는 곳을 설명합니다.",
+    "refundsTitle": "환불 정책",
+    "refundsDescription": "TakoAPI 충전 금액을 환불받을 수 있는 경우와 신청 방법입니다.",
+    "lastUpdated": "최종 업데이트: {date}",
+    "languageNotice": "본문은 영어로만 제공되며 영어 버전이 효력을 가집니다.",
+    "operatorPending": "운영자 정보가 아직 공개되지 않았습니다. 공개되기 전까지 이 문서는 임시본입니다."
   }
 }

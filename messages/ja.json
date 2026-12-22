@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "失敗した呼び出しは課金されません。エージェントからの4xxや5xx、タイムアウト、到達不能なエンドポイント、JSON-RPCエラーは、いずれも試行として記録されるだけで課金は発生しません。",
     "limitsBillingStreams": "ストリームは完了した場合にのみ課金されます。中断、タイムアウト、途中での失敗、こちらからの早期切断が起きたストリームは、記録はされますが課金されません。",
     "limitsBillingLedger": "課金のたびに、その原因となった呼び出しに紐づく変更不可の台帳エントリが記録されます。残高、台帳、呼び出しごとの利用状況はすべて<link>ダッシュボード</link>で確認できます。"
+  },
+  "Legal": {
+    "termsTitle": "利用規約",
+    "termsDescription": "TakoAPI、エージェントゲートウェイ、前払いクレジットの利用条件。",
+    "privacyTitle": "プライバシーポリシー",
+    "privacyDescription": "TakoAPI が保存する情報、その目的、提供先について。",
+    "refundsTitle": "返金ポリシー",
+    "refundsDescription": "TakoAPI のチャージが返金される条件と申請方法。",
+    "lastUpdated": "最終更新日: {date}",
+    "languageNotice": "本文は英語でのみ提供しており、英語版が正式な内容です。",
+    "operatorPending": "運営者の情報はまだ公開されていません。公開されるまで、この文書は暫定版です。"
   }
 }

@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Panggilan yang gagal tidak ditagih. 4xx atau 5xx dari agen, timeout, endpoint yang tak terjangkau, atau error JSON-RPC semuanya dicatat tanpa menimbulkan biaya.",
     "limitsBillingStreams": "Stream hanya ditagih ketika selesai. Stream yang dibatalkan, timeout, gagal di tengah jalan, atau Anda putuskan lebih awal akan dicatat dan tidak ditagih.",
     "limitsBillingLedger": "Setiap tagihan menulis entri ledger yang tak dapat diubah terhadap invokasi penyebabnya. Saldo, ledger, dan penggunaan per panggilan semuanya ada di <link>dasbor</link> Anda."
+  },
+  "Legal": {
+    "termsTitle": "Ketentuan layanan",
+    "termsDescription": "Ketentuan penggunaan TakoAPI, gateway agen, dan saldo prabayar.",
+    "privacyTitle": "Kebijakan privasi",
+    "privacyDescription": "Apa yang disimpan TakoAPI tentang Anda, alasannya, dan siapa lagi yang menerimanya.",
+    "refundsTitle": "Kebijakan pengembalian dana",
+    "refundsDescription": "Kapan isi ulang TakoAPI dapat dikembalikan dan cara memintanya.",
+    "lastUpdated": "Terakhir diperbarui: {date}",
+    "languageNotice": "Teks ini hanya tersedia dalam bahasa Inggris; versi bahasa Inggris yang mengikat.",
+    "operatorPending": "Data operator belum dipublikasikan. Sampai saat itu, teks ini bersifat sementara."
   }
 }

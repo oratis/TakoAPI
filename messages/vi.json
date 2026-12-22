@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Những lượt gọi thất bại không bị tính phí. Mã 4xx hoặc 5xx từ agent, hết thời gian chờ, endpoint không truy cập được hay lỗi JSON-RPC đều chỉ ghi nhận lần thử và không tính tiền.",
     "limitsBillingStreams": "Stream chỉ bị tính phí khi chạy xong. Stream bị hủy, hết thời gian chờ, hỏng giữa chừng, hoặc bị bạn ngắt kết nối sớm đều được ghi nhận và không bị tính phí.",
     "limitsBillingLedger": "Mỗi khoản phí đều ghi một mục sổ cái bất biến gắn với lượt gọi tạo ra nó. Số dư, sổ cái và mức sử dụng theo từng lượt gọi đều nằm trong <link>bảng điều khiển</link> của bạn."
+  },
+  "Legal": {
+    "termsTitle": "Điều khoản dịch vụ",
+    "termsDescription": "Điều khoản sử dụng TakoAPI, cổng gọi agent và số dư trả trước.",
+    "privacyTitle": "Chính sách quyền riêng tư",
+    "privacyDescription": "TakoAPI lưu những gì về bạn, vì sao và ai khác nhận được.",
+    "refundsTitle": "Chính sách hoàn tiền",
+    "refundsDescription": "Khi nào khoản nạp TakoAPI được hoàn lại và cách yêu cầu.",
+    "lastUpdated": "Cập nhật lần cuối: {date}",
+    "languageNotice": "Nội dung chỉ có bằng tiếng Anh; bản tiếng Anh có giá trị ràng buộc.",
+    "operatorPending": "Thông tin đơn vị vận hành chưa được công bố. Cho đến lúc đó, văn bản này chỉ là tạm thời."
   }
 }

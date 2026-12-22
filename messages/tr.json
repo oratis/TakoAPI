@@ -1039,5 +1039,16 @@
     "limitsBillingFailures": "Başarısız olan çağrılar ücretlendirilmez. Ajandan gelen bir 4xx veya 5xx, zaman aşımı, erişilemeyen bir uç nokta ya da JSON-RPC hatası; hepsi denemeyi kaydeder ama hiçbir ücret yansıtmaz.",
     "limitsBillingStreams": "Akışlar yalnızca tamamlandıklarında ücretlendirilir. İptal edilen, zaman aşımına uğrayan, ortasında başarısız olan ya da erkenden bağlantısını kestiğiniz bir akış kaydedilir ama faturalandırılmaz.",
     "limitsBillingLedger": "Her ücret, ona sebep olan çağrıya karşı değiştirilemez bir defter kaydı yazar. Bakiye, defter ve çağrı başına kullanım <link>panelinizde</link> bulunur."
+  },
+  "Legal": {
+    "termsTitle": "Hizmet şartları",
+    "termsDescription": "TakoAPI, ajan ağ geçidi ve ön ödemeli bakiye için kullanım şartları.",
+    "privacyTitle": "Gizlilik politikası",
+    "privacyDescription": "TakoAPI’nin hakkınızda neleri, neden sakladığı ve başka kimlerin aldığı.",
+    "refundsTitle": "İade politikası",
+    "refundsDescription": "Bir TakoAPI yüklemesinin ne zaman iade edilebileceği ve nasıl talep edileceği.",
+    "lastUpdated": "Son güncelleme: {date}",
+    "languageNotice": "Metin yalnızca İngilizce olarak sunulur; bağlayıcı olan İngilizce sürümdür.",
+    "operatorPending": "İşletmeci bilgileri henüz yayımlanmadı. Yayımlanana kadar bu metin geçicidir."
   }
 }
