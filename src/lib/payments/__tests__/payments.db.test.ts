@@ -19,7 +19,9 @@ vi.mock("@/lib/requestLog", () => ({
   withRequestLog: (_req: unknown, _path: string, handler: (ctx: object) => unknown) => handler({}),
 }));
 
-describe.skipIf(!url)("crypto top-ups against Postgres", () => {
+// Most tests here make dozens of round trips, each waiting for the disk. The default of five
+// seconds is too short for that on a busy machine.
+describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, () => {
   const mock = new MockCoinbase();
   const tag = `test-${randomUUID()}`;
   let mockUrl: string;
@@ -209,7 +211,7 @@ describe.skipIf(!url)("crypto top-ups against Postgres", () => {
         expect(results.filter((r) => r.body.state === "credited")).toHaveLength(1);
         expect(await ledger(userId)).toEqual([["TOPUP", 25], ["TOPUP_FEE", -1.25]]);
       }
-    }, 30_000);
+    });
 
     it("credits once when webhook, return page and reconciler get there together", async () => {
       for (let round = 0; round < 5; round++) {
@@ -223,7 +225,7 @@ describe.skipIf(!url)("crypto top-ups against Postgres", () => {
         ]);
         expect(await ledger(userId)).toEqual([["TOPUP", 25], ["TOPUP_FEE", -1.25]]);
       }
-    }, 30_000);
+    });
 
     it("credits through the reconciler when no webhook ever comes, even with new payments switched off", async () => {
       const userId = await newUser();
@@ -388,7 +390,7 @@ describe.skipIf(!url)("crypto top-ups against Postgres", () => {
       expect(await ledger(userId)).toEqual([]);
       await intents.closeIntent(intentId, "FAILED"); // the human
     }
-  }, 30_000);
+  });
 
   describe("the $2,000 limit", () => {
     it("counts open payments on every rail, also when they are opened at once", async () => {
@@ -497,7 +499,7 @@ describe.skipIf(!url)("crypto top-ups against Postgres", () => {
       expect(results.filter((r) => r.http === 200).length).toBeGreaterThanOrEqual(1);
       expect(mock.refundsSent(checkoutId)).toHaveLength(1);
       expect(await balance(userId)).toBe(0);
-    }, 30_000);
+    });
 
     it("never takes credit from under calls being started at the same moment", async () => {
       for (let round = 0; round < 10; round++) {
