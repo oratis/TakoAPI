@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import type { AgentProtocol, LedgerType, PricingModel } from "@prisma/client";
+import type { AgentProtocol, LedgerType, PricingModel, X402Status } from "@prisma/client";
 
 // Phase 3 billing — metering + prepaid-credit ledger. The gateway records every
 // call and, when it has a cost, debits the caller's balance against an immutable
@@ -131,7 +131,7 @@ async function applyCharge(
  * Rejects on failure. Callers decide whether that's fatal; see `debitInvocation`
  * (money path, awaited) and `meterInvocation` (telemetry, fire-and-forget).
  */
-async function writeInvocation(input: MeterInput): Promise<void> {
+async function writeInvocation(input: MeterInput, x402?: X402Outcome): Promise<void> {
   const units = input.units ?? 1;
   const billedUsd = input.billedUsd ?? 0;
   await prisma.$transaction(async (tx) => {
@@ -150,7 +150,20 @@ async function writeInvocation(input: MeterInput): Promise<void> {
       },
       select: { id: true },
     });
-    await applyCharge(tx, inv.id, input);
+    if (x402) {
+      await tx.x402Payment.update({
+        where: { id: x402.paymentId },
+        data: {
+          status: x402.status,
+          txHash: x402.txHash ?? null,
+          errorReason: x402.errorReason ?? null,
+          settledAt: x402.status === "SETTLED" ? new Date() : null,
+          invocationId: inv.id,
+        },
+      });
+    } else {
+      await applyCharge(tx, inv.id, input);
+    }
     // Last, because every caller of this agent contends for this one row.
     await tx.agent.update({ where: { id: input.agentId }, data: { callsCount: { increment: 1 } } });
   }, CHARGE_TX);
@@ -204,6 +217,42 @@ export async function meterInvocation(input: MeterInput): Promise<void> {
     console.error("[billing] metering failed", {
       agentId: input.agentId,
       status: input.status,
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** What became of the x402 payment a call was made with. See src/lib/x402. */
+export type X402Outcome = {
+  paymentId: string;
+  status: Exclude<X402Status, "CLAIMED">;
+  txHash?: string | null;
+  errorReason?: string | null;
+};
+
+/**
+ * Record a call that was paid for with x402, and what became of the payment, in one
+ * transaction. No credit is touched and no ledger entry written: the money moved on the
+ * chain, between wallets, and the payer may not have an account here at all.
+ *
+ * `Invocation.billedUsd` keeps its meaning, "what the caller was charged for this call",
+ * whichever way they paid. So for these rows it is the price once the payment is SETTLED and
+ * null otherwise, and the ledger check has to leave them out:
+ *
+ *   Σ billedUsd over invocations without an X402Payment = -Σ DEBIT
+ *
+ * Never throws. If the write is lost the payment stays CLAIMED, and the reconciler
+ * (src/lib/x402/reconcile.ts) reads its fate from the chain.
+ */
+export async function recordX402Call(input: MeterInput, x402: X402Outcome): Promise<void> {
+  try {
+    await writeInvocation({ ...input, billedUsd: x402.status === "SETTLED" ? input.billedUsd : 0 }, x402);
+  } catch (err) {
+    console.error("[billing] x402 call not recorded — left for the reconciler", {
+      agentId: input.agentId,
+      paymentId: x402.paymentId,
+      paymentStatus: x402.status,
+      txHash: x402.txHash ?? null,
       err: err instanceof Error ? err.message : String(err),
     });
   }

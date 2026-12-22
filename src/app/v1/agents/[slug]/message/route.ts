@@ -12,6 +12,16 @@ import {
   meterInvocation,
   reserveCredit,
 } from "@/lib/billing";
+import { x402Offer } from "@/lib/x402/config";
+import {
+  finishPayment,
+  paymentRequired,
+  paymentRequiredHeaders,
+  takePayment,
+  x402IpLimit,
+  x402Request,
+  type Refusal,
+} from "@/lib/x402/gateway";
 
 // Unified gateway — A2A passthrough. Authenticate with an API key, route to the
 // agent's endpoint, meter the call. See docs/agent-marketplace/03-technical-architecture.md §2.
@@ -98,33 +108,41 @@ function buildMessage(body: z.infer<typeof bodySchema>): Record<string, unknown>
   };
 }
 
+function refused({ status, error, detail, headers }: Refusal) {
+  return NextResponse.json({ error, detail }, { status, headers });
+}
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
   const { slug } = await params;
 
-  const keyRecord = await authenticateApiKey(
-    req.headers.get("authorization") || req.headers.get("x-api-key")
-  );
-  if (!keyRecord) {
+  const suppliedKey = req.headers.get("authorization") || req.headers.get("x-api-key");
+  const keyRecord = await authenticateApiKey(suppliedKey);
+  const unauthenticated = () => {
     logGatewayRejection({ route: ROUTE, reason: "unauthenticated", status: 401, agentSlug: slug });
     return NextResponse.json({ error: "Invalid or missing API key" }, { status: 401 });
-  }
+  };
+  const x402 = x402Request(req.headers);
+  // A key that does not work is told so, rather than being asked for money instead.
+  if (!keyRecord && (!x402 || (suppliedKey && !x402.signature))) return unauthenticated();
 
-  const rl = await checkRateLimit(req, {
-    key: `gw:${keyRecord.id}`,
-    windowMs: 60_000,
-    max: gatewayRateLimit(keyRecord),
-    perIp: false,
-  });
+  const rl = keyRecord
+    ? await checkRateLimit(req, {
+        key: `gw:${keyRecord.id}`,
+        windowMs: 60_000,
+        max: gatewayRateLimit(keyRecord),
+        perIp: false,
+      })
+    : await x402IpLimit(req);
   if (!rl.ok) {
     logGatewayRejection({
       route: ROUTE,
       reason: "rate_limited",
       status: 429,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
+      apiKeyId: keyRecord?.id,
+      userId: keyRecord?.userId,
       agentSlug: slug,
     });
     return rateLimitResponse(rl.retryAfterMs);
@@ -132,8 +150,15 @@ export async function POST(
 
   const agent = await prisma.agent.findFirst({
     where: { slug, status: "APPROVED" },
-    select: { id: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
+    select: { id: true, slug: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
   });
+  const offer = agent && x402 && x402Offer(x402.config, agent, `/v1/agents/${agent.slug}/message`);
+  const paying = offer && x402?.signature ? { offer, signature: x402.signature } : null;
+  // Past this line there is a key or a payment. `reserveCredit` does not refuse a call that
+  // belongs to nobody, so nothing further down would. Asked before the body is looked at: a
+  // price can be had without composing a valid request. Free agents still need a key, which
+  // is what limits their use.
+  if (!keyRecord && !paying) return offer ? refused(paymentRequired(offer)) : unauthenticated();
   if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
   if (!agent.endpointUrl) {
     return NextResponse.json(
@@ -170,23 +195,28 @@ export async function POST(
     );
   }
 
-  // Reserve the price before the (billable) upstream call, so concurrent calls cannot all
-  // spend the same balance. FREE/unpriced agents pass through. Last step before the call:
-  // every return between here and the metering below would strand the reservation.
-  const credit = await reserveCredit(
-    keyRecord.userId,
-    agent.pricingModel,
-    agent.unitPriceUsd,
-    TIMEOUT_MS
-  );
+  // Either claim the caller's payment or reserve the price from their credit, never both.
+  // Last step before the (billable) upstream call: every return between here and the
+  // metering below would use the payment up, or strand the reservation, for nothing.
+  const userId = keyRecord?.userId ?? null;
+  const taken =
+    paying &&
+    (await takePayment(req, paying.offer, paying.signature, { userId, upstreamTimeoutMs: TIMEOUT_MS }));
+  if (taken && !taken.ok) return refused(taken.refusal);
+
+  // Reserved up front so that concurrent calls cannot all spend the same balance.
+  // FREE/unpriced agents pass through.
+  const credit = taken
+    ? { ok: true as const, holdId: null }
+    : await reserveCredit(userId, agent.pricingModel, agent.unitPriceUsd, TIMEOUT_MS);
   if (!credit.ok) {
     const insufficient = credit.reason === "insufficient_credit";
     logGatewayRejection({
       route: ROUTE,
       reason: credit.reason,
       status: insufficient ? 402 : 503,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
+      apiKeyId: keyRecord?.id,
+      userId,
       agentSlug: slug,
       requiredUsd: credit.requiredUsd,
       ...(insufficient ? { balanceUsd: credit.balanceUsd, heldUsd: credit.heldUsd } : {}),
@@ -205,7 +235,7 @@ export async function POST(
         heldUsd: credit.heldUsd,
         requiredUsd: credit.requiredUsd,
       },
-      { status: 402 }
+      { status: 402, headers: offer ? paymentRequiredHeaders(offer) : undefined }
     );
   }
 
@@ -262,30 +292,35 @@ export async function POST(
 
   const latencyMs = Date.now() - started;
 
-  // Complete the metering write before the dashboard reloads usage for this response.
-  const billedUsd = isBillableOutcome({ status, errorCode, taskState })
-    ? computeBilledUsd(agent.pricingModel, agent.unitPriceUsd)
-    : 0;
-  const meter = {
-    apiKeyId: keyRecord.id,
-    userId: keyRecord.userId,
+  const billable = isBillableOutcome({ status, errorCode, taskState });
+  const call = {
+    apiKeyId: keyRecord?.id,
+    userId,
     agentId: agent.id,
     protocol: "A2A" as const,
     status,
     latencyMs,
     taskState,
     errorCode,
-    billedUsd,
-    holdId: credit.holdId,
   };
-  if (billedUsd > 0) {
-    await debitInvocation(meter);
+  let headers: Record<string, string> | undefined;
+  if (taken) {
+    const paid = await finishPayment(taken.payment, call, billable);
+    if (!paid.ok) return refused(paid.refusal);
+    headers = paid.headers;
   } else {
-    await meterInvocation(meter);
+    // Complete the metering write before the dashboard reloads usage for this response.
+    const billedUsd = billable ? computeBilledUsd(agent.pricingModel, agent.unitPriceUsd) : 0;
+    const meter = { ...call, billedUsd, holdId: credit.holdId };
+    if (billedUsd > 0) {
+      await debitInvocation(meter);
+    } else {
+      await meterInvocation(meter);
+    }
   }
 
   if (unreachable) {
-    return NextResponse.json({ error: "Agent unreachable" }, { status: 502 });
+    return NextResponse.json({ error: "Agent unreachable" }, { status: 502, headers });
   }
-  return NextResponse.json(upstream, { status });
+  return NextResponse.json(upstream, { status, headers });
 }

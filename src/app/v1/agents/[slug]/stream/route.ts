@@ -12,6 +12,8 @@ import {
   settleInvocation,
   startInvocation,
 } from "@/lib/billing";
+import { x402Offer } from "@/lib/x402/config";
+import { streamingNotPayable, x402IpLimit, x402Request } from "@/lib/x402/gateway";
 
 // Streaming gateway — A2A message/stream passthrough over SSE.
 // Note: behind a Global HTTPS LB + serverless NEG, SSE can be throttled; prefer
@@ -58,27 +60,31 @@ export async function POST(
 ) {
   const { slug } = await params;
 
-  const keyRecord = await authenticateApiKey(
-    req.headers.get("authorization") || req.headers.get("x-api-key")
-  );
-  if (!keyRecord) {
+  const suppliedKey = req.headers.get("authorization") || req.headers.get("x-api-key");
+  const keyRecord = await authenticateApiKey(suppliedKey);
+  const unauthenticated = () => {
     logGatewayRejection({ route: ROUTE, reason: "unauthenticated", status: 401, agentSlug: slug });
     return Response.json({ error: "Invalid or missing API key" }, { status: 401 });
-  }
+  };
+  const x402 = x402Request(req.headers);
+  // A key that does not work is told so, rather than being told how else to pay.
+  if (!keyRecord && (!x402 || (suppliedKey && !x402.signature))) return unauthenticated();
 
-  const rl = await checkRateLimit(req, {
-    key: `gw:${keyRecord.id}`,
-    windowMs: 60_000,
-    max: gatewayRateLimit(keyRecord),
-    perIp: false,
-  });
+  const rl = keyRecord
+    ? await checkRateLimit(req, {
+        key: `gw:${keyRecord.id}`,
+        windowMs: 60_000,
+        max: gatewayRateLimit(keyRecord),
+        perIp: false,
+      })
+    : await x402IpLimit(req);
   if (!rl.ok) {
     logGatewayRejection({
       route: ROUTE,
       reason: "rate_limited",
       status: 429,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
+      apiKeyId: keyRecord?.id,
+      userId: keyRecord?.userId,
       agentSlug: slug,
     });
     return rateLimitResponse(rl.retryAfterMs);
@@ -86,8 +92,16 @@ export async function POST(
 
   const agent = await prisma.agent.findFirst({
     where: { slug, status: "APPROVED" },
-    select: { id: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
+    select: { id: true, slug: true, endpointUrl: true, pricingModel: true, unitPriceUsd: true },
   });
+  const offer = agent && x402 && x402Offer(x402.config, agent, `/v1/agents/${agent.slug}/message`);
+  // One payment buys one answer that is either good or not charged. A stream is neither
+  // until it is over, by which time the caller has it. So only a key gets past this point.
+  if (offer && (!keyRecord || x402?.signature)) {
+    const { status, error, detail, headers } = streamingNotPayable(slug);
+    return Response.json({ error, detail }, { status, headers });
+  }
+  if (!keyRecord) return unauthenticated();
   if (!agent) return Response.json({ error: "Agent not found" }, { status: 404 });
   if (!agent.endpointUrl) {
     return Response.json(
