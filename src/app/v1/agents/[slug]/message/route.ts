@@ -4,7 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
-import { checkCreditPreflight, computeBilledUsd, debitInvocation, meterInvocation } from "@/lib/billing";
+import {
+  computeBilledUsd,
+  debitInvocation,
+  describeBalance,
+  isBillableOutcome,
+  meterInvocation,
+  reserveCredit,
+} from "@/lib/billing";
 
 // Unified gateway — A2A passthrough. Authenticate with an API key, route to the
 // agent's endpoint, meter the call. See docs/agent-marketplace/03-technical-architecture.md §2.
@@ -140,31 +147,6 @@ export async function POST(
     return NextResponse.json({ error: "This agent is no longer free." }, { status: 409 });
   }
 
-  // Pre-flight credit gate — reject before the (billable) upstream call so a looping
-  // caller can't run the balance arbitrarily negative. FREE/unpriced agents pass through.
-  const credit = await checkCreditPreflight(keyRecord.userId, agent.pricingModel, agent.unitPriceUsd);
-  if (!credit.ok) {
-    logGatewayRejection({
-      route: ROUTE,
-      reason: "insufficient_credit",
-      status: 402,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
-      agentSlug: slug,
-      requiredUsd: credit.requiredUsd,
-      balanceUsd: credit.balanceUsd,
-    });
-    return NextResponse.json(
-      {
-        error: "Insufficient credit",
-        detail: `This agent costs $${credit.requiredUsd} per call; your balance is $${credit.balanceUsd}. Add credit to continue.`,
-        balanceUsd: credit.balanceUsd,
-        requiredUsd: credit.requiredUsd,
-      },
-      { status: 402 }
-    );
-  }
-
   const parsed = bodySchema.safeParse((await req.json().catch(() => null)) ?? {});
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -185,6 +167,45 @@ export async function POST(
         detail: 'Send { "text": "..." } or an A2A { "message": { "parts": [...] } } with content.',
       },
       { status: 400 }
+    );
+  }
+
+  // Reserve the price before the (billable) upstream call, so concurrent calls cannot all
+  // spend the same balance. FREE/unpriced agents pass through. Last step before the call:
+  // every return between here and the metering below would strand the reservation.
+  const credit = await reserveCredit(
+    keyRecord.userId,
+    agent.pricingModel,
+    agent.unitPriceUsd,
+    TIMEOUT_MS
+  );
+  if (!credit.ok) {
+    const insufficient = credit.reason === "insufficient_credit";
+    logGatewayRejection({
+      route: ROUTE,
+      reason: credit.reason,
+      status: insufficient ? 402 : 503,
+      apiKeyId: keyRecord.id,
+      userId: keyRecord.userId,
+      agentSlug: slug,
+      requiredUsd: credit.requiredUsd,
+      ...(insufficient ? { balanceUsd: credit.balanceUsd, heldUsd: credit.heldUsd } : {}),
+    });
+    if (!insufficient) {
+      return NextResponse.json(
+        { error: "Credit check unavailable", detail: "Your credit could not be checked. Nothing was charged; try again." },
+        { status: 503, headers: { "Retry-After": "1" } }
+      );
+    }
+    return NextResponse.json(
+      {
+        error: "Insufficient credit",
+        detail: `This agent costs $${credit.requiredUsd} per call; your balance is ${describeBalance(credit)}. Add credit to continue.`,
+        balanceUsd: credit.balanceUsd,
+        heldUsd: credit.heldUsd,
+        requiredUsd: credit.requiredUsd,
+      },
+      { status: 402 }
     );
   }
 
@@ -242,8 +263,9 @@ export async function POST(
   const latencyMs = Date.now() - started;
 
   // Complete the metering write before the dashboard reloads usage for this response.
-  const billedUsd =
-    !errorCode && status < 400 ? computeBilledUsd(agent.pricingModel, agent.unitPriceUsd) : 0;
+  const billedUsd = isBillableOutcome({ status, errorCode, taskState })
+    ? computeBilledUsd(agent.pricingModel, agent.unitPriceUsd)
+    : 0;
   const meter = {
     apiKeyId: keyRecord.id,
     userId: keyRecord.userId,
@@ -254,6 +276,7 @@ export async function POST(
     taskState,
     errorCode,
     billedUsd,
+    holdId: credit.holdId,
   };
   if (billedUsd > 0) {
     await debitInvocation(meter);

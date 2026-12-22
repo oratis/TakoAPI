@@ -34,6 +34,7 @@ model User {
   skills        Skill[]
   creditBalance CreditBalance?
   ledgerEntries LedgerEntry[]
+  creditHolds   CreditHold[]
   agentRatings   AgentRating[]
   agentBookmarks AgentBookmark[]
 }
@@ -629,8 +630,25 @@ enum LedgerType {
 model CreditBalance {
   userId     String   @id
   balanceUsd Decimal  @default(0) @db.Decimal(14, 6)
+  /// Part of balanceUsd reserved by calls still running; always the sum of the user's
+  /// CreditHold rows. Only the statements in src/lib/billing.ts may change either.
+  heldUsd    Decimal  @default(0) @db.Decimal(14, 6)
   updatedAt  DateTime @updatedAt
   user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Credit reserved for one gateway call that is still running (reserveCredit in
+/// src/lib/billing.ts). Not money: balanceUsd and the ledger move only when the call
+/// settles, which deletes the row. A row left behind by a crash is swept after expiresAt.
+model CreditHold {
+  id        String   @id @default(cuid())
+  userId    String
+  amountUsd Decimal  @db.Decimal(14, 6)
+  expiresAt DateTime @db.Timestamptz(3) // compared with now() in SQL, whatever the session timezone
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
 
 model LedgerEntry {

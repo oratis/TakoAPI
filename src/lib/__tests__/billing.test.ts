@@ -1,20 +1,118 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The credit pre-flight is the only guard between a looping client and an
-// arbitrarily negative balance, so it is exercised here against a mocked prisma:
-// there is no database in this suite and the read must stay the only DB touch.
+// reserveCredit is the only guard between a burst of calls and a negative balance. There
+// is no database in this suite, so an in-memory stand-in answers its SQL and these tests
+// cover the logic around it. The SQL itself, and the concurrency it exists for, are
+// covered by billing.db.test.ts, which needs a real Postgres.
+type Hold = { id: string; userId: string; amountUsd: number; expired?: boolean };
+const db = vi.hoisted(() => ({
+  balance: null as number | null,
+  holds: [] as Hold[],
+  ledger: [] as { amountUsd: number; invocationId: string }[],
+  log: [] as string[],
+  fail: null as Error | null,
+}));
+const client = vi.hoisted(() => {
+  const held = () => Number(db.holds.reduce((n, h) => n + h.amountUsd, 0).toFixed(6));
+  const drop = (gone: (h: Hold) => boolean) => {
+    const before = db.holds.length;
+    db.holds = db.holds.filter((h) => !gone(h));
+    return before === db.holds.length ? 0 : 1;
+  };
+  return {
+    held,
+    $queryRaw: async (sql: TemplateStringsArray, ...args: unknown[]) => {
+      if (db.fail) throw db.fail;
+      if (!sql.join("?").includes("WITH reserved AS")) throw new Error(`unexpected SQL: ${sql}`);
+      db.log.push("hold");
+      const [amount, userId, , floor] = args.map((a) => (typeof a === "string" ? a : Number(a)));
+      const left = Number(((db.balance ?? 0) - held() - Number(amount)).toFixed(6));
+      if (db.balance === null || left < Number(floor)) return [];
+      const id = `h${db.log.length}`;
+      db.holds.push({ id, userId: String(userId), amountUsd: Number(amount) });
+      return [{ id }];
+    },
+    $executeRaw: async (sql: TemplateStringsArray, ...args: unknown[]) => {
+      if (sql.join("?").includes("WITH expired AS")) {
+        db.log.push("sweep");
+        return drop((h) => !!h.expired);
+      }
+      if (sql.join("?").includes("WITH released AS")) return drop((h) => h.id === args[0]);
+      throw new Error(`unexpected SQL: ${sql}`);
+    },
+    creditBalance: {
+      createMany: async () => {
+        db.log.push("createBalance");
+        db.balance ??= 0;
+      },
+      upsert: async ({ update }: { update: { balanceUsd: { decrement: number } } }) => {
+        db.balance = Number(((db.balance ?? 0) - update.balanceUsd.decrement).toFixed(6));
+      },
+    },
+    invocation: { create: async () => ({ id: "inv" }), update: async () => ({}) },
+    agent: { update: async () => ({}) },
+    ledgerEntry: {
+      create: async ({ data }: { data: { amountUsd: number; invocationId: string } }) => {
+        db.ledger.push(data);
+      },
+    },
+  };
+});
 const findUnique = vi.hoisted(() =>
-  vi.fn<(args: unknown) => Promise<{ balanceUsd: unknown } | null>>()
+  vi.fn<(args: unknown) => Promise<{ balanceUsd: unknown; heldUsd?: unknown } | null>>()
 );
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { creditBalance: { findUnique } },
+  prisma: {
+    ...client,
+    creditBalance: { ...client.creditBalance, findUnique },
+    $transaction: (fn: (tx: typeof client) => unknown) => fn(client),
+  },
 }));
 
-import { checkCreditPreflight, computeBilledUsd, creditFloorUsd, getBalance } from "@/lib/billing";
+import {
+  computeBilledUsd,
+  creditFloorUsd,
+  debitInvocation,
+  describeBalance,
+  getBalance,
+  isBillableOutcome,
+  meterInvocation,
+  reserveCredit,
+  settleInvocation,
+} from "@/lib/billing";
 
 beforeEach(() => {
-  findUnique.mockResolvedValue({ balanceUsd: 0 });
+  findUnique.mockImplementation(async () =>
+    db.balance === null ? null : { balanceUsd: db.balance, heldUsd: client.held() }
+  );
+  Object.assign(db, { balance: null, holds: [], ledger: [], log: [], fail: null });
+});
+
+describe("isBillableOutcome", () => {
+  const ok = { status: 200, errorCode: null };
+
+  it.each([null, undefined, "", "completed", "working", "submitted"])("bills %s", (taskState) => {
+    expect(isBillableOutcome({ ...ok, taskState })).toBe(true);
+  });
+
+  it.each(["failed", "rejected", "canceled", "input-required", "auth-required", "unknown"])(
+    "does not bill a task that ended %s, though the HTTP call succeeded",
+    (taskState) => {
+      expect(isBillableOutcome({ ...ok, taskState })).toBe(false);
+    }
+  );
+
+  it("reads the protobuf spelling of the same states", () => {
+    expect(isBillableOutcome({ ...ok, taskState: "TASK_STATE_COMPLETED" })).toBe(true);
+    expect(isBillableOutcome({ ...ok, taskState: "TASK_STATE_FAILED" })).toBe(false);
+    expect(isBillableOutcome({ ...ok, taskState: "TASK_STATE_INPUT_REQUIRED" })).toBe(false);
+  });
+
+  it("does not bill an error, whatever state came with it", () => {
+    expect(isBillableOutcome({ status: 500, taskState: "completed" })).toBe(false);
+    expect(isBillableOutcome({ status: 200, errorCode: "X", taskState: "completed" })).toBe(false);
+  });
 });
 
 describe("computeBilledUsd", () => {
@@ -111,69 +209,129 @@ describe("getBalance", () => {
   });
 });
 
-describe("checkCreditPreflight", () => {
-  it("passes a FREE agent without reading the database", async () => {
-    await expect(checkCreditPreflight("u1", "FREE", 5)).resolves.toEqual({ ok: true });
-    expect(findUnique).not.toHaveBeenCalled();
+describe("reserveCredit", () => {
+  const reserve = (price: unknown = 1) => reserveCredit("u1", "PER_CALL", price, 30_000);
+
+  it("passes free, unpriced and unattributable calls without touching the database", async () => {
+    db.fail = new Error("must not be called");
+    const pass = { ok: true, holdId: null };
+    await expect(reserveCredit("u1", "FREE", 5, 30_000)).resolves.toEqual(pass);
+    await expect(reserve(null)).resolves.toEqual(pass);
+    await expect(reserveCredit(null, "PER_CALL", 1, 30_000)).resolves.toEqual(pass);
+    await expect(reserveCredit(undefined, "PER_CALL", 1, 30_000)).resolves.toEqual(pass);
   });
 
-  it("passes an unpriced agent without reading the database", async () => {
-    await expect(checkCreditPreflight("u1", "PER_CALL", null)).resolves.toEqual({ ok: true });
-    expect(findUnique).not.toHaveBeenCalled();
+  it("holds the price without moving the balance", async () => {
+    db.balance = 10;
+    await expect(reserve(0.5)).resolves.toMatchObject({ ok: true, holdId: expect.any(String) });
+    expect(db.balance).toBe(10);
+    expect(db.holds).toMatchObject([{ userId: "u1", amountUsd: 0.5 }]);
   });
 
-  it("passes an unattributable call — the debit would be skipped anyway", async () => {
-    await expect(checkCreditPreflight(null, "PER_CALL", 1)).resolves.toEqual({ ok: true });
-    await expect(checkCreditPreflight(undefined, "PER_CALL", 1)).resolves.toEqual({ ok: true });
-    expect(findUnique).not.toHaveBeenCalled();
-  });
-
-  it("passes when the balance covers the charge", async () => {
-    findUnique.mockResolvedValue({ balanceUsd: 10 });
-    await expect(checkCreditPreflight("u1", "PER_CALL", 0.5)).resolves.toEqual({ ok: true });
-    expect(findUnique).toHaveBeenCalledWith({ where: { userId: "u1" } });
-  });
-
-  it("rejects when the charge would drop the balance below the floor", async () => {
-    findUnique.mockResolvedValue({ balanceUsd: 0.25 });
-    await expect(checkCreditPreflight("u1", "PER_CALL", 1)).resolves.toEqual({
+  it("counts calls still running against the balance", async () => {
+    db.balance = 0.05;
+    const results = [];
+    for (let i = 0; i < 4; i++) results.push(await reserve(0.02));
+    expect(results.map((r) => r.ok)).toEqual([true, true, false, false]);
+    expect(results[2]).toEqual({
       ok: false,
-      balanceUsd: 0.25,
-      requiredUsd: 1,
+      reason: "insufficient_credit",
+      balanceUsd: 0.05,
+      heldUsd: 0.04,
+      requiredUsd: 0.02,
       floorUsd: 0,
     });
   });
 
-  it("allows a call that lands exactly on the floor", async () => {
-    // The comparison is strictly-less-than: spending down to exactly 0 is allowed.
-    findUnique.mockResolvedValue({ balanceUsd: 1 });
-    await expect(checkCreditPreflight("u1", "PER_CALL", 1)).resolves.toEqual({ ok: true });
+  it("allows spending down to exactly the floor, without float drift", async () => {
+    db.balance = 0.3;
+    for (let i = 0; i < 3; i++) await expect(reserve(0.1)).resolves.toMatchObject({ ok: true });
+    await expect(reserve(0.1)).resolves.toMatchObject({ ok: false });
   });
 
-  it("honours a negative floor as overdraft tolerance", async () => {
+  it("takes one statement when there is enough credit", async () => {
+    db.balance = 1;
+    await reserve();
+    expect(db.log).toEqual(["hold"]);
+    expect(findUnique).not.toHaveBeenCalled();
+  });
+
+  it("sweeps expired holds and tries again before refusing", async () => {
+    db.balance = 1;
+    db.holds = [{ id: "stale", userId: "u1", amountUsd: 1, expired: true }];
+    await expect(reserve()).resolves.toMatchObject({ ok: true });
+    expect(db.holds.map((h) => h.id)).not.toContain("stale");
+    expect(db.log).toEqual(["hold", "sweep", "hold"]);
+    await expect(reserve()).resolves.toMatchObject({ ok: false });
+  });
+
+  it("rejects a caller who has never had credit, without creating a balance row", async () => {
+    await expect(reserve()).resolves.toMatchObject({ ok: false, balanceUsd: 0, heldUsd: 0 });
+    expect(db.balance).toBeNull();
+  });
+
+  it("honours a negative floor as overdraft, creating the row a new caller lacks", async () => {
     vi.stubEnv("TAKO_CREDIT_FLOOR_USD", "-1");
-    findUnique.mockResolvedValue({ balanceUsd: 0 });
-    await expect(checkCreditPreflight("u1", "PER_CALL", 0.5)).resolves.toEqual({ ok: true });
-    await expect(checkCreditPreflight("u1", "PER_CALL", 2)).resolves.toEqual({
-      ok: false,
-      balanceUsd: 0,
-      requiredUsd: 2,
-      floorUsd: -1,
-    });
+    await expect(reserve(0.6)).resolves.toMatchObject({ ok: true });
+    expect(db.log).toEqual(["hold", "sweep", "hold", "createBalance", "hold"]);
+    await expect(reserve(0.6)).resolves.toMatchObject({ ok: false, heldUsd: 0.6, floorUsd: -1 });
   });
 
   it("honours a positive floor as required headroom", async () => {
     vi.stubEnv("TAKO_CREDIT_FLOOR_USD", "5");
-    findUnique.mockResolvedValue({ balanceUsd: 5.25 });
-    await expect(checkCreditPreflight("u1", "PER_CALL", 0.5)).resolves.toMatchObject({ ok: false });
+    db.balance = 5.25;
+    await expect(reserve(0.5)).resolves.toMatchObject({ ok: false });
   });
 
-  it("fails OPEN when the balance read throws", async () => {
-    // Deliberate: a DB blip also blocks the debit, so nothing runs away, and the
-    // gateway must not start rejecting paid traffic because Postgres hiccuped.
-    // If this ever starts returning ok:false, paid customers get 402s during an
-    // outage — do not "fix" it without changing the doc comment in billing.ts.
-    findUnique.mockRejectedValue(new Error("connection terminated"));
-    await expect(checkCreditPreflight("u1", "PER_CALL", 1)).resolves.toEqual({ ok: true });
+  it("fails CLOSED, and not as a 402, when the reservation cannot be made", async () => {
+    // Timeouts are what a burst produces, so failing open here would let exactly the
+    // calls through that the reservation exists to stop.
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    db.fail = new Error("Timed out fetching a new connection from the connection pool.");
+    await expect(reserve()).resolves.toEqual({
+      ok: false,
+      reason: "credit_unavailable",
+      requiredUsd: 1,
+    });
+  });
+});
+
+describe("settling a reserved call", () => {
+  const call = { userId: "u1", agentId: "a1", protocol: "A2A" as const, status: 200 };
+  const reserve = async () => {
+    db.balance = 1;
+    const r = await reserveCredit("u1", "PER_CALL", 0.4, 30_000);
+    return r.ok ? r.holdId : null;
+  };
+
+  it("charges once and releases the hold", async () => {
+    await debitInvocation({ ...call, billedUsd: 0.4, holdId: await reserve() });
+    expect(db).toMatchObject({ balance: 0.6, holds: [], ledger: [{ amountUsd: -0.4 }] });
+  });
+
+  it("releases the hold of a call that costs nothing", async () => {
+    await meterInvocation({ ...call, billedUsd: 0, holdId: await reserve() });
+    expect(db).toMatchObject({ balance: 1, holds: [], ledger: [] });
+  });
+
+  it("does both for a stream, including one whose opening write failed", async () => {
+    await settleInvocation("inv", { ...call, billedUsd: 0.4, holdId: await reserve() });
+    expect(db).toMatchObject({ balance: 0.6, holds: [] });
+    await settleInvocation(null, { ...call, billedUsd: 0, holdId: await reserve() });
+    expect(db).toMatchObject({ balance: 1, holds: [] });
+  });
+
+  it("still charges when the hold has already expired", async () => {
+    const holdId = await reserve();
+    db.holds = [];
+    await debitInvocation({ ...call, billedUsd: 0.4, holdId });
+    expect(db.balance).toBe(0.6);
+  });
+});
+
+describe("describeBalance", () => {
+  it("mentions reserved credit only when there is some", () => {
+    expect(describeBalance({ balanceUsd: 0, heldUsd: 0 })).toBe("$0");
+    expect(describeBalance({ balanceUsd: 1, heldUsd: 0.98 })).toContain("$0.98 is reserved");
   });
 });

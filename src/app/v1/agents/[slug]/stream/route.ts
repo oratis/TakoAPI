@@ -4,9 +4,11 @@ import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
 import {
-  checkCreditPreflight,
   computeBilledUsd,
+  describeBalance,
+  isBillableOutcome,
   meterInvocation,
+  reserveCredit,
   settleInvocation,
   startInvocation,
 } from "@/lib/billing";
@@ -19,25 +21,34 @@ const ROUTE = "/v1/agents/[slug]/stream";
 
 // A2A reports failures inside the stream, over an HTTP 200, so the response status
 // alone cannot tell a served call from a failed one. The bytes are relayed verbatim;
-// this only *observes* them, so a stream whose whole content is a JSON-RPC error is
-// recorded as a failure and billed nothing — which is what the docs promise
-// (messages/en.json `Docs.limitsBillingFailures`) and what the OpenAI shim already
-// does with the same frames.
+// this only *observes* them, so a stream that carries a JSON-RPC error, or whose task
+// ends in a state such as `failed`, is recorded as such and billed nothing — which is
+// what the docs promise (messages/en.json `Docs.limitsBillingFailures`) and what the
+// OpenAI shim already does with the same frames.
 const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
 
-function frameIsRpcError(raw: string): boolean {
+type Frame = { rpcError: boolean; state: string | null };
+
+const NOTHING: Frame = { rpcError: false, state: null };
+
+function readFrame(raw: string): Frame {
   const data = raw
     .split(/\r\n|\n|\r/)
     .filter((l) => l.startsWith("data:"))
     .map((l) => l.slice(5).trim())
     .join("");
-  if (!data || data === "[DONE]") return false;
+  if (!data || data === "[DONE]") return NOTHING;
   try {
     const envelope = JSON.parse(data);
-    return !!(envelope && typeof envelope === "object" && "error" in envelope && !("result" in envelope));
+    if (!envelope || typeof envelope !== "object") return NOTHING;
+    const state = envelope.result?.status?.state;
+    return {
+      rpcError: "error" in envelope && !("result" in envelope),
+      state: typeof state === "string" ? state : null,
+    };
   } catch {
     // A partial or non-JSON frame says nothing either way.
-    return false;
+    return NOTHING;
   }
 }
 
@@ -85,31 +96,6 @@ export async function POST(
     );
   }
 
-  // Pre-flight credit gate — reject before the (billable) upstream call so a looping
-  // caller can't run the balance arbitrarily negative. FREE/unpriced agents pass through.
-  const credit = await checkCreditPreflight(keyRecord.userId, agent.pricingModel, agent.unitPriceUsd);
-  if (!credit.ok) {
-    logGatewayRejection({
-      route: ROUTE,
-      reason: "insufficient_credit",
-      status: 402,
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
-      agentSlug: slug,
-      requiredUsd: credit.requiredUsd,
-      balanceUsd: credit.balanceUsd,
-    });
-    return Response.json(
-      {
-        error: "Insufficient credit",
-        detail: `This agent costs $${credit.requiredUsd} per call; your balance is $${credit.balanceUsd}. Add credit to continue.`,
-        balanceUsd: credit.balanceUsd,
-        requiredUsd: credit.requiredUsd,
-      },
-      { status: 402 }
-    );
-  }
-
   const body = await req.json().catch(() => ({}));
   const text =
     typeof body?.text === "string"
@@ -125,9 +111,56 @@ export async function POST(
     params: { message: { role: "user", parts: [{ kind: "text", text }] } },
   };
 
+  // Reserve the price before the (billable) upstream call, so concurrent calls cannot all
+  // spend the same balance. FREE/unpriced agents pass through. Last step before the call:
+  // every return between here and the metering below would strand the reservation.
+  const credit = await reserveCredit(
+    keyRecord.userId,
+    agent.pricingModel,
+    agent.unitPriceUsd,
+    TIMEOUT_MS
+  );
+  if (!credit.ok) {
+    const insufficient = credit.reason === "insufficient_credit";
+    logGatewayRejection({
+      route: ROUTE,
+      reason: credit.reason,
+      status: insufficient ? 402 : 503,
+      apiKeyId: keyRecord.id,
+      userId: keyRecord.userId,
+      agentSlug: slug,
+      requiredUsd: credit.requiredUsd,
+      ...(insufficient ? { balanceUsd: credit.balanceUsd, heldUsd: credit.heldUsd } : {}),
+    });
+    if (!insufficient) {
+      return Response.json(
+        { error: "Credit check unavailable", detail: "Your credit could not be checked. Nothing was charged; try again." },
+        { status: 503, headers: { "Retry-After": "1" } }
+      );
+    }
+    return Response.json(
+      {
+        error: "Insufficient credit",
+        detail: `This agent costs $${credit.requiredUsd} per call; your balance is ${describeBalance(credit)}. Add credit to continue.`,
+        balanceUsd: credit.balanceUsd,
+        heldUsd: credit.heldUsd,
+        requiredUsd: credit.requiredUsd,
+      },
+      { status: 402 }
+    );
+  }
+
   const started = Date.now();
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+
+  const meterBase = {
+    apiKeyId: keyRecord.id,
+    userId: keyRecord.userId,
+    agentId: agent.id,
+    protocol: "A2A" as const,
+    holdId: credit.holdId,
+  };
 
   let upstream: Response;
   try {
@@ -139,11 +172,8 @@ export async function POST(
     });
   } catch {
     clearTimeout(timer);
-    void meterInvocation({
-      apiKeyId: keyRecord.id,
-      userId: keyRecord.userId,
-      agentId: agent.id,
-      protocol: "A2A",
+    await meterInvocation({
+      ...meterBase,
       status: 502,
       latencyMs: Date.now() - started,
       errorCode: "UPSTREAM_UNREACHABLE",
@@ -152,19 +182,12 @@ export async function POST(
     return Response.json({ error: "Agent unreachable" }, { status: 502 });
   }
 
-  const meterBase = {
-    apiKeyId: keyRecord.id,
-    userId: keyRecord.userId,
-    agentId: agent.id,
-    protocol: "A2A" as const,
-  };
-
   // Upstream answered but there is nothing to stream — record the failure and bill
   // nothing. (Previously the charge had already been written by this point, so the
   // caller got a 502 with a paid-for, status-200 Invocation row behind it.)
   if (!upstream.body) {
     clearTimeout(timer);
-    void meterInvocation({
+    await meterInvocation({
       ...meterBase,
       status: 502,
       latencyMs: Date.now() - started,
@@ -176,14 +199,14 @@ export async function POST(
 
   // An agent that does not implement `message/stream` answers HTTP 200 with a plain
   // JSON-RPC body. It has a body, so the guard above passes; it has no `data:` lines
-  // and no blank-line boundary, so `frameIsRpcError` never runs and the relay reached
+  // and no blank-line boundary, so `readFrame` never runs and the relay reached
   // `done` with rpcError === false — scoring a non-answer as a completed stream and
   // charging the full unit price. Require the declared content type instead.
   const upstreamType = upstream.headers.get("content-type") ?? "";
   if (!upstreamType.toLowerCase().includes("text/event-stream")) {
     clearTimeout(timer);
     upstream.body.cancel().catch(() => {});
-    void meterInvocation({
+    await meterInvocation({
       ...meterBase,
       status: 502,
       latencyMs: Date.now() - started,
@@ -203,16 +226,21 @@ export async function POST(
   });
 
   let settled = false;
+  // The last state the agent reported; what the task ended as, once the stream is over.
+  let taskState: string | null = null;
   const settle = async (status: number, errorCode: string | null) => {
     if (settled) return;
     settled = true;
-    // Only a stream that ran to completion over a non-error response is billable.
-    const billedUsd =
-      !errorCode && status < 400 ? computeBilledUsd(agent.pricingModel, agent.unitPriceUsd) : 0;
+    // Only a stream that ran to completion, over a non-error response, with a task that
+    // did not fail or stop to ask for something, is billable.
+    const billedUsd = isBillableOutcome({ status, errorCode, taskState })
+      ? computeBilledUsd(agent.pricingModel, agent.unitPriceUsd)
+      : 0;
     await settleInvocation(invocationId, {
       ...meterBase,
       status,
       latencyMs: Date.now() - started,
+      taskState,
       errorCode,
       billedUsd,
     });
@@ -227,6 +255,11 @@ export async function POST(
   // emitting a complete event delivered nothing. Billing keys off this so an
   // empty 200 body cannot be scored as a successful call.
   let sawEvent = false;
+  const abandon = async () => {
+    reader.cancel().catch(() => {});
+    clearTimeout(timer);
+    await settle(499, "CLIENT_DISCONNECTED");
+  };
   const out = new ReadableStream<Uint8Array>({
     async pull(controller) {
       try {
@@ -252,7 +285,9 @@ export async function POST(
         let boundary = EVENT_BOUNDARY.exec(sniffBuffer);
         while (boundary) {
           sawEvent = true;
-          if (frameIsRpcError(sniffBuffer.slice(0, boundary.index))) rpcError = true;
+          const frame = readFrame(sniffBuffer.slice(0, boundary.index));
+          if (frame.rpcError) rpcError = true;
+          if (frame.state) taskState = frame.state;
           sniffBuffer = sniffBuffer.slice(boundary.index + boundary[0].length);
           boundary = EVENT_BOUNDARY.exec(sniffBuffer);
         }
@@ -267,12 +302,13 @@ export async function POST(
         controller.error(err);
       }
     },
-    async cancel() {
-      reader.cancel().catch(() => {});
-      clearTimeout(timer);
-      await settle(499, "CLIENT_DISCONNECTED");
-    },
+    cancel: abandon,
   });
+
+  // Next only cancels a body it has started to send. A caller who left before the headers
+  // went out would otherwise leave this call unsettled and its credit reserved.
+  if (req.signal.aborted) void abandon();
+  else req.signal.addEventListener("abort", () => void abandon(), { once: true });
 
   return new Response(out, {
     status: upstream.status,

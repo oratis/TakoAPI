@@ -16,7 +16,8 @@
 export type RejectionReason =
   | "unauthenticated" // no/invalid API key — nothing to attribute the call to
   | "rate_limited" // over the per-key (or per-IP, on /mcp) allowance
-  | "insufficient_credit"; // authenticated, but the balance would go under the floor
+  | "insufficient_credit" // authenticated, but the balance would go under the floor
+  | "credit_unavailable"; // the reservation itself failed (DB error or contention)
 
 export type GatewayRejection = {
   route: string; // route template, never an interpolated path (keeps cardinality low)
@@ -25,9 +26,10 @@ export type GatewayRejection = {
   apiKeyId?: string | null;
   userId?: string | null;
   agentSlug?: string | null;
-  /** 402 only — the two numbers that quantify demand lost to an empty balance. */
+  /** 402 only — the numbers that quantify demand lost to an empty (or reserved) balance. */
   requiredUsd?: number;
   balanceUsd?: number;
+  heldUsd?: number;
 };
 
 /**

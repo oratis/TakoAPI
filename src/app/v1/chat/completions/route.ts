@@ -6,10 +6,12 @@ import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
 import {
-  checkCreditPreflight,
   computeBilledUsd,
   debitInvocation,
+  describeBalance,
+  isBillableOutcome,
   meterInvocation,
+  reserveCredit,
   settleInvocation,
   startInvocation,
 } from "@/lib/billing";
@@ -183,6 +185,10 @@ type GatewayContext = {
   agent: { id: string; endpointUrl: string; pricingModel: PricingModel; unitPriceUsd: unknown };
   apiKeyId: string;
   userId: string;
+  /** Credit reserved for this call; every path must hand it to a metering function. */
+  holdId: string | null;
+  /** Aborts when the caller disconnects. */
+  signal: AbortSignal;
 };
 
 /**
@@ -210,6 +216,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     userId: ctx.userId,
     agentId: ctx.agent.id,
     protocol: "OPENAI_COMPAT" as const,
+    holdId: ctx.holdId,
   };
 
   let upstream: Response;
@@ -222,7 +229,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     });
   } catch {
     clearTimeout(timer);
-    void meterInvocation({
+    await meterInvocation({
       ...meterBase,
       status: 502,
       latencyMs: Date.now() - started,
@@ -237,7 +244,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   if (!upstream.ok || !upstream.body) {
     clearTimeout(timer);
     upstream.body?.cancel().catch(() => {});
-    void meterInvocation({
+    await meterInvocation({
       ...meterBase,
       status: upstream.ok ? 502 : upstream.status,
       latencyMs: Date.now() - started,
@@ -261,7 +268,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   if (!upstreamType.toLowerCase().includes("text/event-stream")) {
     clearTimeout(timer);
     upstream.body.cancel().catch(() => {});
-    void meterInvocation({
+    await meterInvocation({
       ...meterBase,
       status: 502,
       latencyMs: Date.now() - started,
@@ -283,11 +290,11 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   const settle = async (status: number, errorCode: string | null) => {
     if (settled) return;
     settled = true;
-    // Only a stream that ran to completion over a non-error response is billable.
-    const billedUsd =
-      !errorCode && status < 400
-        ? computeBilledUsd(ctx.agent.pricingModel, ctx.agent.unitPriceUsd)
-        : 0;
+    // Only a stream that ran to completion, over a non-error response, with a task that
+    // did not fail or stop to ask for something, is billable.
+    const billedUsd = isBillableOutcome({ status, errorCode, taskState })
+      ? computeBilledUsd(ctx.agent.pricingModel, ctx.agent.unitPriceUsd)
+      : 0;
     await settleInvocation(invocationId, {
       ...meterBase,
       status,
@@ -320,6 +327,12 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   // empty 200 body cannot be scored as a successful call.
   let sawEvent = false;
 
+  const abandon = async () => {
+    reader.cancel().catch(() => {});
+    clearTimeout(timer);
+    await settle(499, "CLIENT_DISCONNECTED");
+  };
+
   const out = new ReadableStream<Uint8Array>({
     start(controller) {
       // OpenAI's first chunk announces the role; content deltas follow.
@@ -327,58 +340,68 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     },
     async pull(controller) {
       try {
-        const { done, value } = await reader.read();
-        if (done) {
-          clearTimeout(timer);
-          if (rpcError) {
-            // The OpenAI SDKs raise on a `data:` frame carrying an `error` key, which is
-            // the only way to report a mid-stream failure once headers are flushed.
-            controller.enqueue(
-              frame({ error: { message: "Agent returned an error", type: "upstream_error" } })
-            );
-          } else {
-            controller.enqueue(frame(chunk({}, "stop")));
-            if (includeUsage) {
-              // OpenAI sends usage in a trailing choice-less chunk, and only on request.
+        // Keep reading until there is something to hand over. A stream whose `pull`
+        // resolves without enqueuing is not pulled again, so returning after a chunk
+        // that held no text (a lone `working` status update, which is how most agents
+        // open) hung the response for good and left the call unsettled.
+        let relayed = false;
+        while (!relayed) {
+          const { done, value } = await reader.read();
+          if (done) {
+            clearTimeout(timer);
+            if (rpcError) {
+              // The OpenAI SDKs raise on a `data:` frame carrying an `error` key, which is
+              // the only way to report a mid-stream failure once headers are flushed.
               controller.enqueue(
-                frame({
-                  id: completionId,
-                  object: "chat.completion.chunk",
-                  created,
-                  model: ctx.slug,
-                  choices: [],
-                  usage: ZERO_USAGE,
-                })
+                frame({ error: { message: "Agent returned an error", type: "upstream_error" } })
               );
+            } else {
+              controller.enqueue(frame(chunk({}, "stop")));
+              if (includeUsage) {
+                // OpenAI sends usage in a trailing choice-less chunk, and only on request.
+                controller.enqueue(
+                  frame({
+                    id: completionId,
+                    object: "chat.completion.chunk",
+                    created,
+                    model: ctx.slug,
+                    choices: [],
+                    usage: ZERO_USAGE,
+                  })
+                );
+              }
             }
+            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            // Settle BEFORE closing. `controller.close()` ends the HTTP response, and
+            // Cloud Run may stop giving this instance CPU the moment it does, so a
+            // debit awaited afterwards is the same fire-and-forget hazard this branch
+            // removed everywhere else — it would lose the charge silently, leaving the
+            // Invocation row stuck unpriced. This is the only path that charges, and
+            // only when the agent did not report a failure through the stream.
+            await settle(
+              rpcError || !sawEvent ? 502 : upstream.status,
+              rpcError ? "UPSTREAM_ERROR" : sawEvent ? null : "NO_STREAM_CONTENT"
+            );
+            controller.close();
+            return;
           }
-          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-          // Settle BEFORE closing. `controller.close()` ends the HTTP response, and
-          // Cloud Run may stop giving this instance CPU the moment it does, so a
-          // debit awaited afterwards is the same fire-and-forget hazard this branch
-          // removed everywhere else — it would lose the charge silently, leaving the
-          // Invocation row stuck unpriced. This is the only path that charges, and
-          // only when the agent did not report a failure through the stream.
-          await settle(
-            rpcError || !sawEvent ? 502 : upstream.status,
-            rpcError ? "UPSTREAM_ERROR" : sawEvent ? null : "NO_STREAM_CONTENT"
-          );
-          controller.close();
-          return;
-        }
 
-        buffer += decoder.decode(value, { stream: true });
-        let boundary = EVENT_BOUNDARY.exec(buffer);
-        while (boundary) {
-          const event = parseEvent(buffer.slice(0, boundary.index));
-          buffer = buffer.slice(boundary.index + boundary[0].length);
-          if (event) {
-            sawEvent = true;
-            if (event.state) taskState = event.state;
-            if (event.rpcError) rpcError = true;
-            if (event.delta) controller.enqueue(frame(chunk({ content: event.delta }, null)));
+          buffer += decoder.decode(value, { stream: true });
+          let boundary = EVENT_BOUNDARY.exec(buffer);
+          while (boundary) {
+            const event = parseEvent(buffer.slice(0, boundary.index));
+            buffer = buffer.slice(boundary.index + boundary[0].length);
+            if (event) {
+              sawEvent = true;
+              if (event.state) taskState = event.state;
+              if (event.rpcError) rpcError = true;
+              if (event.delta) {
+                controller.enqueue(frame(chunk({ content: event.delta }, null)));
+                relayed = true;
+              }
+            }
+            boundary = EVENT_BOUNDARY.exec(buffer);
           }
-          boundary = EVENT_BOUNDARY.exec(buffer);
         }
       } catch (err) {
         // Upstream broke mid-stream, or STREAM_TIMEOUT_MS aborted it. The caller did not
@@ -388,12 +411,13 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
         controller.error(err);
       }
     },
-    async cancel() {
-      reader.cancel().catch(() => {});
-      clearTimeout(timer);
-      await settle(499, "CLIENT_DISCONNECTED");
-    },
+    cancel: abandon,
   });
+
+  // Next only cancels a body it has started to send. A caller who left before the headers
+  // went out would otherwise leave this call unsettled and its credit reserved.
+  if (ctx.signal.aborted) void abandon();
+  else ctx.signal.addEventListener("abort", () => void abandon(), { once: true });
 
   return new Response(out, {
     status: 200,
@@ -464,10 +488,9 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
 
   // Billed calls are awaited before responding — see debitInvocation() for why a
   // fire-and-forget debit is not guaranteed to run on Cloud Run.
-  const billedUsd =
-    !errorCode && status < 400
-      ? computeBilledUsd(ctx.agent.pricingModel, ctx.agent.unitPriceUsd)
-      : 0;
+  const billedUsd = isBillableOutcome({ status, errorCode, taskState })
+    ? computeBilledUsd(ctx.agent.pricingModel, ctx.agent.unitPriceUsd)
+    : 0;
   const meter = {
     apiKeyId: ctx.apiKeyId,
     userId: ctx.userId,
@@ -478,11 +501,12 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
     taskState,
     errorCode,
     billedUsd,
+    holdId: ctx.holdId,
   };
   if (billedUsd > 0) {
     await debitInvocation(meter);
   } else {
-    void meterInvocation(meter);
+    await meterInvocation(meter);
   }
 
   // `|| status >= 400`: an upstream 4xx/5xx whose body happened to parse as a result
@@ -577,22 +601,36 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Pre-flight credit gate — reject before the (billable) upstream call so a looping
-  // caller can't run the balance arbitrarily negative. FREE/unpriced agents pass through.
-  const credit = await checkCreditPreflight(keyRecord.userId, agent.pricingModel, agent.unitPriceUsd);
+  // Reserve the price before the (billable) upstream call, so concurrent calls cannot all
+  // spend the same balance. FREE/unpriced agents pass through. Last step before the call:
+  // a return between here and the handlers below would strand the reservation.
+  const credit = await reserveCredit(
+    keyRecord.userId,
+    agent.pricingModel,
+    agent.unitPriceUsd,
+    stream ? STREAM_TIMEOUT_MS : TIMEOUT_MS
+  );
   if (!credit.ok) {
+    const insufficient = credit.reason === "insufficient_credit";
     logGatewayRejection({
       route: ROUTE,
-      reason: "insufficient_credit",
-      status: 402,
+      reason: credit.reason,
+      status: insufficient ? 402 : 503,
       apiKeyId: keyRecord.id,
       userId: keyRecord.userId,
       agentSlug: slug,
       requiredUsd: credit.requiredUsd,
-      balanceUsd: credit.balanceUsd,
+      ...(insufficient ? { balanceUsd: credit.balanceUsd, heldUsd: credit.heldUsd } : {}),
     });
+    if (!insufficient) {
+      return openaiError(
+        "Your credit could not be checked. Nothing was charged; try again.",
+        "server_error",
+        503
+      );
+    }
     return openaiError(
-      `Insufficient credit: '${slug}' costs $${credit.requiredUsd} per call but your balance is $${credit.balanceUsd}. Add credit to continue.`,
+      `Insufficient credit: '${slug}' costs $${credit.requiredUsd} per call but your balance is ${describeBalance(credit)}. Add credit to continue.`,
       "insufficient_quota",
       402,
       { code: "insufficient_quota" }
@@ -606,6 +644,8 @@ export async function POST(req: NextRequest) {
     agent: { ...agent, endpointUrl: agent.endpointUrl },
     apiKeyId: keyRecord.id,
     userId: keyRecord.userId,
+    holdId: credit.holdId,
+    signal: req.signal,
   };
 
   return stream
