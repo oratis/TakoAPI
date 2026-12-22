@@ -35,6 +35,7 @@ model User {
   creditBalance CreditBalance?
   ledgerEntries LedgerEntry[]
   creditHolds   CreditHold[]
+  paymentIntents PaymentIntent[]
   agentRatings   AgentRating[]
   agentBookmarks AgentBookmark[]
 }
@@ -472,6 +473,7 @@ model Agent {
   ratings      AgentRating[]
   bookmarks    AgentBookmark[]
   healthChecks AgentHealthCheck[]
+  x402Payments X402Payment[]
 
   @@index([status, categoryId])
   @@index([featured, callsCount(sort: Desc)])
@@ -606,6 +608,7 @@ model Invocation {
   createdAt   DateTime      @default(now())
   agent       Agent         @relation(fields: [agentId], references: [id])
   apiKey      ApiKey?       @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  x402Payment X402Payment?
 
   @@index([agentId, createdAt])
   @@index([apiKeyId, createdAt])
@@ -664,6 +667,82 @@ model LedgerEntry {
 
   @@index([userId, createdAt])
   @@index([invocationId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Payment rails — how money gets in. See docs/09-web3-crypto-payments.md §5–6.
+// ─────────────────────────────────────────────────────────────
+
+enum PaymentRail {
+  PAYPAL
+  COINBASE_CHECKOUT
+}
+
+enum PaymentStatus {
+  CREATED // row written, provider not (successfully) called yet
+  PENDING // provider order exists, waiting for the buyer or the chain
+  SETTLED // credited to the balance, exactly once
+  FAILED
+  EXPIRED
+  REFUNDED
+}
+
+/// One top-up order. Moving to SETTLED is a conditional update in the same transaction
+/// as the ledger entry, so a webhook, its retries and the reconciler credit it once.
+model PaymentIntent {
+  id          String        @id @default(uuid()) // also the provider idempotency key; Coinbase wants UUID v4
+  userId      String
+  rail        PaymentRail
+  providerRef String? // PayPal order id / Coinbase checkout id
+  amountUsd   Decimal       @db.Decimal(14, 6) // gross, before our fee
+  feeUsd      Decimal       @default(0) @db.Decimal(14, 6)
+  refundedUsd Decimal       @default(0) @db.Decimal(14, 6)
+  asset       String? // USDC / USDT
+  network     String? // CAIP-2, e.g. eip155:8453
+  txHash      String?
+  status      PaymentStatus @default(CREATED)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  settledAt   DateTime?
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([rail, providerRef])
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+}
+
+enum X402Status {
+  CLAIMED // signature verified and claimed; the agent is being called
+  PENDING // settlement submitted, outcome not known yet — never ask the buyer to pay again
+  SETTLED
+  VOID // not billable, so never settled: nothing left the buyer's wallet
+  FAILED
+}
+
+/// One pay-per-call payment. Deliberately outside LedgerEntry: the payer may have no
+/// account, and that table must reconcile with CreditBalance user by user.
+model X402Payment {
+  id           String      @id @default(cuid())
+  network      String // CAIP-2
+  asset        String // token contract address
+  payer        String
+  nonce        String
+  payTo        String
+  amountUsd    Decimal     @db.Decimal(14, 6)
+  agentId      String
+  invocationId String?     @unique
+  userId       String? // set when the caller also sent an API key
+  txHash       String?
+  errorReason  String?
+  status       X402Status  @default(CLAIMED)
+  createdAt    DateTime    @default(now())
+  settledAt    DateTime?
+  agent        Agent       @relation(fields: [agentId], references: [id])
+  invocation   Invocation? @relation(fields: [invocationId], references: [id], onDelete: SetNull)
+
+  @@unique([network, asset, payer, nonce]) // replay guard: claimed before the agent is called
+  @@index([status, createdAt])
+  @@index([agentId, createdAt])
 }
 
 // ─────────────────────────────────────────────────────────────
