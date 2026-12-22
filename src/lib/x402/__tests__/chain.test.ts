@@ -19,6 +19,10 @@ const nonce: Hex = `0x${"d4".repeat(32)}`;
 const tx: Hex = `0x${"e5".repeat(32)}`;
 const NOW = 1_800_000_000;
 const HEAD = 5_000_000;
+/** A minute after the claim. */
+const SETTLED_AT = NOW - 540;
+let blockSeconds: number;
+const settledIn = () => HEAD - Math.round((NOW - SETTLED_AT) / blockSeconds);
 
 const authorization: Authorization = {
   asset: network.usdc.address.toLowerCase(),
@@ -34,7 +38,7 @@ const log = (address: string, topics: unknown, data: Hex) => ({
   address,
   topics,
   data,
-  blockNumber: toHex(HEAD - 270),
+  blockNumber: toHex(settledIn()),
   blockHash: pad("0x1"),
   transactionHash: tx,
   transactionIndex: "0x0",
@@ -61,6 +65,7 @@ let node: {
 const calls: Array<{ method: string; params: unknown[] }> = [];
 
 beforeEach(() => {
+  blockSeconds = 2;
   node = { chainId: 84532, time: NOW, used: true, used_logs: [authorizationLog("AuthorizationUsed")], canceled_logs: [], receipt_logs: [transferLog(payTo, 50_000)] };
   calls.length = 0;
   vi.stubEnv("X402_BASE_SEPOLIA_RPC_URL", "http://node.test");
@@ -70,17 +75,20 @@ beforeEach(() => {
     const [usedTopic] = encodeEventTopics({ abi, eventName: "AuthorizationUsed" });
     const result = {
       eth_chainId: () => toHex(node.chainId),
-      eth_getBlockByNumber: () => ({ number: toHex(HEAD), timestamp: toHex(node.time), hash: pad("0x1"), transactions: [] }),
+      eth_getBlockByNumber: () => {
+        const number = params[0] === "latest" ? HEAD : Number(params[0]);
+        const timestamp = Math.floor(node.time - (HEAD - number) * blockSeconds);
+        return { number: toHex(number), timestamp: toHex(timestamp), hash: pad("0x1"), transactions: [] };
+      },
       eth_call: () => pad(node.used ? "0x1" : "0x0"),
-      // The log sits in block HEAD - 270, and like the public nodes this one searches no
-      // more than 200 blocks at once.
+      // Like the public nodes, this one searches no more than 200 blocks at once.
       eth_getLogs: () => {
         const [from, to] = [Number(params[0].fromBlock), Number(params[0].toBlock)];
         if (to - from >= 200) throw new Error("eth_getLogs is limited to a 200 range");
-        if (HEAD - 270 < from || HEAD - 270 > to) return [];
+        if (settledIn() < from || settledIn() > to) return [];
         return params[0].topics[0] === usedTopic ? node.used_logs : node.canceled_logs;
       },
-      eth_getTransactionReceipt: () => ({ transactionHash: tx, status: "0x1", blockNumber: toHex(HEAD - 270), logs: node.receipt_logs }),
+      eth_getTransactionReceipt: () => ({ transactionHash: tx, status: "0x1", blockNumber: toHex(settledIn()), logs: node.receipt_logs }),
     }[method as string]!();
     return Response.json({ jsonrpc: "2.0", id, result });
   });
@@ -89,18 +97,39 @@ beforeEach(() => {
 const fate = async (changes: Partial<Authorization> = {}) => (await chainReader(network))({ ...authorization, ...changes });
 
 describe("chainReader", () => {
-  it("finds the transaction that paid us, looking only around the time of the call", async () => {
+  // Base Sepolia went from a block every two seconds to five a second.
+  it.each([2, 1, 0.2])("finds the transaction that paid us with a block every %s seconds", async (seconds) => {
+    blockSeconds = seconds;
+    node.used_logs = [authorizationLog("AuthorizationUsed")];
     expect(await fate()).toEqual({ fate: "paid", txHash: tx });
-    const searches = () =>
-      calls.filter((c) => c.method === "eth_getLogs").map((c) => c.params[0] as { fromBlock: Hex; toBlock: Hex; topics: Hex[] });
-    const ranges = () => searches().map((s) => [Number(s.fromBlock) - HEAD, Number(s.toBlock) - HEAD]);
-    // 600 to 480 seconds ago is 300 to 240 blocks, with 150 to spare on either side.
-    expect(ranges()).toEqual([[-450, -251]]);
-    expect(searches()[0].topics.slice(1)).toEqual([pad(payer), nonce]);
-    calls.length = 0;
+  });
+
+  it.each([2, 0.2])("searches the time the authorization was good for and little else, at %s seconds", async (seconds) => {
+    blockSeconds = seconds;
     node.used_logs = [];
     await fate();
-    expect(ranges()).toEqual([[-450, -251], [-250, -90], [-450, -251], [-250, -90]]);
+    const searches = calls
+      .filter((c) => c.method === "eth_getLogs")
+      .map((c) => c.params[0] as { fromBlock: Hex; toBlock: Hex; topics: Hex[] });
+    expect(searches[0].topics.slice(1)).toEqual([pad(payer), nonce]);
+    const secondsAgo = (block: Hex) => (HEAD - Number(block)) * seconds;
+    const from = Math.max(...searches.map((s) => secondsAgo(s.fromBlock)));
+    const to = Math.min(...searches.map((s) => secondsAgo(s.toBlock)));
+    // From a minute before the claim, 600 seconds ago, to the expiry, 480 seconds ago.
+    expect(from).toBeGreaterThanOrEqual(660);
+    expect(to).toBeLessThanOrEqual(480);
+    expect(from - to).toBeLessThanOrEqual(180 + 2 * 200 * seconds);
+    // No gaps: each search starts where the one before it ended.
+    const used = searches.slice(0, searches.length / 2);
+    used.slice(1).forEach((s, i) => expect(Number(s.fromBlock)).toBe(Number(used[i].toBlock) + 1));
+  });
+
+  it("does not need many questions to find a payment from days ago", async () => {
+    blockSeconds = 0.2;
+    node.time = NOW + 5 * 86_400;
+    node.used_logs = [];
+    await fate();
+    expect(calls.filter((c) => c.method === "eth_getBlockByNumber").length).toBeLessThan(60);
   });
 
   it("reads the authorization at the very block whose clock it compares", async () => {

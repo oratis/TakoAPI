@@ -32,10 +32,8 @@ const [authorizationUsed, authorizationCanceled] = parseAbi([
 ]);
 const transferEvent = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
 
-// Base produces a block every two seconds. Only used to know roughly where to look, with
-// this much room on both sides.
-const BLOCK_SECONDS = 2;
-const SEARCH_MARGIN_BLOCKS = 150;
+/** How far the clock that wrote `claimedAt` may be ahead of the chain's. */
+const CLOCK_MARGIN_MS = 60_000;
 /** The public Base nodes refuse to search more than 200 blocks at a time. */
 const SEARCH_STEP_BLOCKS = BigInt(200);
 
@@ -51,6 +49,33 @@ export async function chainReader(network: X402Network): Promise<ReadAuthorizati
   if (chainId !== network.chainId) {
     throw new Error(`${network.rpc.env} serves chain ${chainId}, not ${network.chainId}`);
   }
+
+  /**
+   * Two blocks, at most one search step apart, with `time` between them. Found by asking
+   * for their timestamps: the pace of the chain is no constant to calculate with. Base
+   * Sepolia went from a block every two seconds to five a second.
+   */
+  const blocksAround = async (time: number, head: { number: bigint; timestamp: bigint }): Promise<[bigint, bigint]> => {
+    const seconds = BigInt(Math.floor(time / 1000));
+    if (head.timestamp <= seconds) return [head.number, head.number];
+    const zero = BigInt(0);
+    const stepBack = (from: bigint, blocks: bigint) => (from > blocks ? from - blocks : zero);
+    const isBefore = async (blockNumber: bigint) => (await client.getBlock({ blockNumber })).timestamp < seconds;
+    let after = head.number;
+    let distance = SEARCH_STEP_BLOCKS;
+    let before = stepBack(after, distance);
+    while (before > zero && !(await isBefore(before))) {
+      after = before;
+      distance *= BigInt(2);
+      before = stepBack(after, distance);
+    }
+    while (after - before > SEARCH_STEP_BLOCKS) {
+      const middle = (before + after) / BigInt(2);
+      if (await isBefore(middle)) before = middle;
+      else after = middle;
+    }
+    return [before, after];
+  };
 
   return async (authorization) => {
     const { asset, payer, nonce, payTo, amount, claimedAt, validBefore } = authorization;
@@ -74,10 +99,8 @@ export async function chainReader(network: X402Network): Promise<ReadAuthorizati
 
     // "Used" is not "paid us": the buyer can cancel an authorization, or sign the same nonce
     // over to someone else. Find the transaction that used it and look at the transfer.
-    const blockNear = (time: number) => head.number - BigInt(Math.floor((headTime - time) / 1000 / BLOCK_SECONDS));
-    const earliest = blockNear(claimedAt.getTime()) - BigInt(SEARCH_MARGIN_BLOCKS);
-    const latest = blockNear(validBefore.getTime()) + BigInt(SEARCH_MARGIN_BLOCKS);
-    const end = latest < head.number ? latest : head.number;
+    const [earliest] = await blocksAround(claimedAt.getTime() - CLOCK_MARGIN_MS, head);
+    const [, end] = await blocksAround(validBefore.getTime(), head);
     const find = async (event: typeof authorizationUsed | typeof authorizationCanceled) => {
       for (let fromBlock = earliest; fromBlock <= end; fromBlock += SEARCH_STEP_BLOCKS) {
         const stepEnd = fromBlock + SEARCH_STEP_BLOCKS - BigInt(1);
