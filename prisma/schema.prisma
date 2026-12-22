@@ -725,7 +725,7 @@ model X402Payment {
   id           String      @id @default(cuid())
   network      String // CAIP-2
   asset        String // token contract address
-  payer        String
+  payer        String // hex values are stored in lower case, or one payment could be claimed under two spellings
   nonce        String
   payTo        String
   amountUsd    Decimal     @db.Decimal(14, 6)
@@ -735,6 +735,7 @@ model X402Payment {
   txHash       String?
   errorReason  String?
   status       X402Status  @default(CLAIMED)
+  validBefore  DateTime // once the chain is past this, an unused authorization can never be spent
   createdAt    DateTime    @default(now())
   settledAt    DateTime?
   agent        Agent       @relation(fields: [agentId], references: [id])
