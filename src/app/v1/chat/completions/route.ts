@@ -673,8 +673,7 @@ export async function POST(req: NextRequest) {
     },
   });
   const agent = row && asCharged(row);
-  const offer =
-    agent && x402 && x402Offer(x402.config, agent, `${ROUTE}?model=${encodeURIComponent(agent.slug)}`);
+  const offer = agent && x402 && x402Offer(x402.config, agent, "chat");
   // One payment buys one answer that is either good or not charged. A stream is neither
   // until it is over, by which time the caller has it.
   if (offer && stream && (!keyRecord || x402?.signature)) return paymentError(streamingNotPayable(slug));

@@ -85,7 +85,7 @@ export async function POST(
     },
   });
   const agent = row && asCharged(row);
-  const offer = agent && x402 && x402Offer(x402.config, agent, `/v1/agents/${agent.slug}/message`);
+  const offer = agent && x402 && x402Offer(x402.config, agent, "message");
   const paying = offer && x402?.signature ? { offer, signature: x402.signature } : null;
   // Past this line there is a key or a payment. `reserveCredit` does not refuse a call that
   // belongs to nobody, so nothing further down would. Asked before the body is looked at: a

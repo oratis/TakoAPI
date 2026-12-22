@@ -3,6 +3,7 @@ import type { PricingModel } from "@prisma/client";
 import type { PaymentRequired, PaymentRequirements } from "@x402/core/types";
 import { isAddress, zeroAddress } from "viem";
 import { cryptoAllowedFrom } from "@/lib/cryptoAvailability";
+import { bazaarExtension, type BazaarExtension, type EndpointExample } from "./bazaar";
 
 // Pay-per-call with x402 (docs/09-web3-crypto-payments.md §5.2): what is switched on, and
 // what one call to one agent costs under it.
@@ -146,16 +147,50 @@ export type PaymentOffer = {
   priceUsd: Prisma.Decimal;
   resource: PaymentRequired["resource"];
   requirements: PaymentRequirements;
+  extensions: { bazaar: BazaarExtension };
+};
+
+/** The endpoints a payment can buy a call to, and an example of such a call. */
+const ENDPOINTS: Record<"message" | "chat", (slug: string) => EndpointExample & { path: string }> = {
+  message: (slug) => ({
+    path: `/v1/agents/${slug}/message`,
+    body: { text: "Hello" },
+    answer: {
+      jsonrpc: "2.0",
+      id: "1",
+      result: {
+        kind: "task",
+        id: "task-1",
+        status: { state: "completed" },
+        artifacts: [{ artifactId: "1", parts: [{ kind: "text", text: "Hi, how can I help?" }] }],
+      },
+    },
+  }),
+  // The agent is named in the body, which a resource URL cannot say.
+  chat: (slug) => ({
+    path: `/v1/chat/completions?model=${encodeURIComponent(slug)}`,
+    body: { model: slug, messages: [{ role: "user", content: "Hello" }] },
+    answer: {
+      object: "chat.completion",
+      model: slug,
+      choices: [{ index: 0, message: { role: "assistant", content: "Hi, how can I help?" }, finish_reason: "stop" }],
+    },
+  }),
 };
 
 // Ours, never the Host header: the buyer's payment names this URL, and a caller must not
 // be able to choose it.
 const ORIGIN = () => process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "https://takoapi.com";
 
-export function x402Offer(config: X402Config, agent: PricedAgent, path: string): PaymentOffer | null {
+export function x402Offer(
+  config: X402Config,
+  agent: PricedAgent,
+  endpoint: keyof typeof ENDPOINTS
+): PaymentOffer | null {
   const priceUsd = x402PriceUsd(agent);
   if (!priceUsd) return null;
   const { usdc } = config.network;
+  const { path, ...example } = ENDPOINTS[endpoint](agent.slug);
   return {
     config,
     agentId: agent.id,
@@ -177,5 +212,6 @@ export function x402Offer(config: X402Config, agent: PricedAgent, path: string):
       maxTimeoutSeconds: PAYMENT_WINDOW_SECONDS,
       extra: { name: usdc.name, version: usdc.version },
     },
+    extensions: { bazaar: bazaarExtension(example) },
   };
 }

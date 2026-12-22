@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { db } from "@/lib/x402/__tests__/fakeDb";
 import {
   FACILITATOR_URL,
@@ -52,12 +53,14 @@ const routes = [
   {
     name: "message",
     call: (headers?: Record<string, string>, slug = "demo") => message(request({ text: "hi" }, headers), at(slug)),
+    send: (body: unknown, headers: Record<string, string>) => message(request(body, headers), at("demo")),
     resource: (slug: string) => `https://takoapi.example/v1/agents/${slug}/message`,
   },
   {
     name: "chat",
     call: (headers?: Record<string, string>, slug = "demo") =>
       chat(request({ model: slug, messages: [{ role: "user", content: "hi" }] }, headers)),
+    send: (body: unknown, headers: Record<string, string>) => chat(request(body, headers)),
     resource: (slug: string) => `https://takoapi.example/v1/chat/completions?model=${slug}`,
   },
 ];
@@ -92,8 +95,32 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-describe.each(routes)("$name", ({ call, resource }) => {
+describe.each(routes)("$name", ({ call, send, resource }) => {
   const sign = async (slug = "demo") => paymentHeader(await buyer.pay(await call({}, slug)));
+
+  it("describes itself in the 402 well enough to be called from that alone", async () => {
+    const offer = await call();
+    const { info, schema } = readHeader(offer, "PAYMENT-REQUIRED").extensions.bazaar;
+    expect(z.fromJSONSchema(schema).safeParse(info).error).toBeUndefined();
+    expect(z.fromJSONSchema(schema).safeParse({ input: { type: "http" } }).success).toBe(false);
+    const payment = paymentHeader(await buyer.pay(offer));
+    expect((await send(info.input.body, { "payment-signature": payment })).status).toBe(200);
+    // Node refuses requests whose headers exceed 16 KB, and the client sends all this back.
+    expect(payment.length).toBeLessThan(6_000);
+  });
+
+  it.each([
+    [undefined, undefined],
+    ["true", { bazaar: expect.objectContaining({ info: expect.anything() }) }],
+  ])("gives the facilitator that description only when listing is %s", async (listing, extensions) => {
+    vi.stubEnv("X402_BAZAAR_LISTING", listing);
+    const signature = await sign();
+    expect((await call({ "payment-signature": signature })).status).toBe(200);
+    expect(facilitator.current.requests).toHaveLength(2);
+    for (const { body } of facilitator.current.requests) {
+      expect((body.paymentPayload as { extensions?: unknown }).extensions).toEqual(extensions);
+    }
+  });
 
   it("asks a keyless caller for the current price, and is paid by an x402 client", async () => {
     const offer = await call();

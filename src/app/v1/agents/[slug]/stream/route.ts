@@ -104,7 +104,7 @@ export async function POST(
     },
   });
   const agent = row && asCharged(row);
-  const offer = agent && x402 && x402Offer(x402.config, agent, `/v1/agents/${agent.slug}/message`);
+  const offer = agent && x402 && x402Offer(x402.config, agent, "message");
   // One payment buys one answer that is either good or not charged. A stream is neither
   // until it is over, by which time the caller has it. So only a key gets past this point.
   if (offer && (!keyRecord || x402?.signature)) {

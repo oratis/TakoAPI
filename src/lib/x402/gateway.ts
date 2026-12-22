@@ -69,6 +69,7 @@ export function paymentRequiredHeaders(
       error,
       resource: offer.resource,
       accepts: [offer.requirements],
+      extensions: offer.extensions,
     }),
     "Cache-Control": "no-store",
   };

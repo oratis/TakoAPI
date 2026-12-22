@@ -83,7 +83,7 @@ describe("prices", () => {
     ["0.29", "290000"], // 0.29 * 1e6 is 289999.99999999994 in floating point
     ["1.000000", "1000000"],
   ])("asks exactly $%s", (unitPriceUsd, amount) => {
-    const offer = x402Offer(x402Config()!, { ...agent, unitPriceUsd }, "/v1/x")!;
+    const offer = x402Offer(x402Config()!, { ...agent, unitPriceUsd }, "message")!;
     expect(offer.requirements.amount).toBe(amount);
   });
 

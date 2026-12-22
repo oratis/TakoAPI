@@ -1,5 +1,6 @@
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { z } from "zod";
+import { bazaarListing } from "./bazaar";
 import type { PaymentOffer } from "./config";
 
 // Reads the buyer's PAYMENT-SIGNATURE and checks it against what we asked for, before
@@ -91,7 +92,7 @@ export function checkPayment(
     const versionOnly = parsed.error.issues.every((issue) => issue.path[0] === "x402Version");
     return { ok: false, malformed: true, reason: versionOnly ? "invalid_x402_version" : "invalid_payload" };
   }
-  const { accepted, payload, resource } = parsed.data;
+  const { accepted, payload, resource, extensions } = parsed.data;
   const { authorization } = payload;
   const ours = offer.requirements;
 
@@ -125,6 +126,9 @@ export function checkPayment(
         resource: offer.resource,
         accepted: ours,
         payload,
+        // Our description, not the client's copy of it, and only if the client sent it back:
+        // that is how the protocol says "this payment may be used for discovery".
+        ...(extensions?.bazaar && bazaarListing() ? { extensions: offer.extensions } : {}),
       },
     },
   };
