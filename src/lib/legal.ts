@@ -107,9 +107,11 @@ function english(op: Operator | null): Texts {
         heading: "What we store",
         body: [
           "Account: your name, email address and profile picture, the profile details you add, and, if you use a password, a hash of it. If you sign in with Google or Apple, the identifiers and tokens they give us.",
+          "Activity: the agents and skills you publish, like, bookmark, rate or review, and whether you subscribed to our emails.",
           "Usage: for each call, which agent you called, when, how long it took, whether it succeeded and what it cost. We do not store the content of your messages or of the agent's answers.",
           "Payments: amounts, times, the payment provider's reference and, for cryptocurrency, the paying wallet address, the network and the transaction. We never receive your card or bank details.",
           "Technical logs: page and API requests with the browser's identification and a scrambled form of your IP address that changes every day. Your plain IP address is kept only briefly, to limit how many requests one address can make. Our hosting provider also keeps its own request logs.",
+          "Cookies: one that keeps you signed in, and one that remembers your language. Google Analytics sets its own only if you accept it.",
           "Public sources: for listed projects and skills, and to contact their authors, information those authors have published themselves, such as a name, website or public email address.",
         ],
       },
@@ -144,8 +146,8 @@ function english(op: Operator | null): Texts {
       {
         heading: "Unused credit",
         body: [
-          "You can ask for a refund of a top-up within 24 hours of paying. We refund the part you have not spent. The top-up fee is not refunded.",
-          "After 24 hours, credit is not refundable, except where the law gives you that right.",
+          "You can ask for a refund of a top-up paid with cryptocurrency within 24 hours of paying. We refund the part you have not spent. The top-up fee is not refunded.",
+          "Otherwise credit is not refundable, except where the law gives you that right.",
         ],
       },
       {
@@ -241,9 +243,11 @@ function chinese(op: Operator | null): Texts {
         heading: "我们保存什么",
         body: [
           "账号：姓名、邮箱、头像、你填写的个人资料；使用密码登录时，保存密码的哈希值；使用 Google 或 Apple 登录时，保存它们提供的标识和令牌。",
+          "站内活动：你发布、点赞、收藏、评分或评论的 agent 和技能，以及是否订阅了我们的邮件。",
           "使用记录：每次调用的 agent、时间、耗时、是否成功和费用。我们不保存你的消息内容，也不保存 agent 的回答。",
           "付款：金额、时间、支付服务商的单号；加密货币付款还包括付款钱包地址、网络和交易。我们不会接触你的银行卡或银行账户信息。",
           "技术日志：页面和 API 请求，包含浏览器标识，以及每天更换、经过加扰的 IP 标识。原始 IP 只短暂保留，用于限制同一地址的请求次数。托管服务商另有自己的请求日志。",
+          "Cookie：一个用于保持登录，一个用于记住语言。只有你同意后，Google Analytics 才会设置它自己的 Cookie。",
           "公开来源：对于收录的项目和技能，以及联系其作者时，我们使用作者自己公开的信息，例如姓名、网站或公开邮箱。",
         ],
       },
@@ -272,8 +276,8 @@ function chinese(op: Operator | null): Texts {
       {
         heading: "未使用的额度",
         body: [
-          "付款后 24 小时内可以申请退回充值。我们退还尚未使用的部分，充值手续费不退。",
-          "超过 24 小时后，额度不予退款，法律另有规定的除外。",
+          "使用加密货币支付的充值，可在付款后 24 小时内申请退款。我们退还尚未使用的部分，充值手续费不退。",
+          "其他情况下额度不予退款，法律另有规定的除外。",
         ],
       },
       {
