@@ -1034,6 +1034,8 @@
     "payPerCallHow": "Call the agent without a key. The answer is a <cmd>402</cmd> whose <cmd>PAYMENT-REQUIRED</cmd> header states the price. An x402 client signs that offer and repeats the call with a <cmd>PAYMENT-SIGNATURE</cmd> header:",
     "payPerCallCharge": "The payment is settled only after the agent has answered. A call that fails is not charged, by the same rules as above.",
     "payPerCallOnce": "One signed payment buys one call. Sending it again is answered with a <cmd>409</cmd> and is not charged again.",
-    "payPerCallWhere": "This works on <cmd>/v1/chat/completions</cmd> and the A2A message endpoint, but not for streaming. The registry lists <cmd>x402</cmd> under <cmd>paymentMethods</cmd> for every agent that can be paid this way."
+    "payPerCallWhere": "This works on <cmd>/v1/chat/completions</cmd> and the A2A message endpoint, but not for streaming. The registry lists <cmd>x402</cmd> under <cmd>paymentMethods</cmd> for every agent that can be paid this way.",
+    "payPerCallMcp": "Over MCP, <cmd>invoke_agent</cmd> returns the price as an error result with <cmd>structuredContent</cmd> and takes the payment in <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Some agents charge their callers themselves; the registry lists <cmd>upstream-x402</cmd> for them. The gateway passes your payment on to the agent and charges nothing, but you do need an API key."
   }
 }

@@ -1034,6 +1034,8 @@
     "payPerCallHow": "استدعِ الوكيل من دون مفتاح. يأتي الرد بالرمز <cmd>402</cmd> وتحمل ترويسته <cmd>PAYMENT-REQUIRED</cmd> السعر. يوقّع عميل x402 هذا العرض ويعيد الاستدعاء مع الترويسة <cmd>PAYMENT-SIGNATURE</cmd>:",
     "payPerCallCharge": "لا تُسوّى الدفعة إلا بعد أن يجيب الوكيل. والاستدعاء الفاشل لا يُحتسب، وفق القواعد نفسها أعلاه.",
     "payPerCallOnce": "كل دفعة موقّعة تشتري استدعاءً واحدًا. وإرسالها مرة أخرى يُقابَل بالرمز <cmd>409</cmd> ولا يُحتسب مجددًا.",
-    "payPerCallWhere": "يعمل ذلك مع <cmd>/v1/chat/completions</cmd> ومع نقطة نهاية رسائل A2A، لكن ليس مع البث. ويُدرج السجل <cmd>x402</cmd> ضمن <cmd>paymentMethods</cmd> لكل وكيل يمكن الدفع له بهذه الطريقة."
+    "payPerCallWhere": "يعمل ذلك مع <cmd>/v1/chat/completions</cmd> ومع نقطة نهاية رسائل A2A، لكن ليس مع البث. ويُدرج السجل <cmd>x402</cmd> ضمن <cmd>paymentMethods</cmd> لكل وكيل يمكن الدفع له بهذه الطريقة.",
+    "payPerCallMcp": "عبر MCP، تعيد <cmd>invoke_agent</cmd> السعر كنتيجة خطأ تحمل <cmd>structuredContent</cmd>، وتتلقى الدفعة في <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "بعض الوكلاء يتقاضون الأجر من المستدعي مباشرةً، ويُدرج السجل لهم <cmd>upstream-x402</cmd>. تمرّر البوابة دفعتك إلى الوكيل ولا تتقاضى شيئًا، لكنك تحتاج في هذه الحالة إلى مفتاح API."
   }
 }

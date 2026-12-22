@@ -1034,6 +1034,8 @@
     "payPerCallHow": "Panggil agen tanpa kunci. Jawabannya adalah <cmd>402</cmd> dengan header <cmd>PAYMENT-REQUIRED</cmd> yang memuat harganya. Klien x402 menandatangani tawaran itu dan mengulang panggilan dengan header <cmd>PAYMENT-SIGNATURE</cmd>:",
     "payPerCallCharge": "Pembayaran baru diselesaikan setelah agen menjawab. Panggilan yang gagal tidak ditagih, dengan aturan yang sama seperti di atas.",
     "payPerCallOnce": "Satu pembayaran bertanda tangan berlaku untuk satu panggilan. Jika dikirim lagi, jawabannya <cmd>409</cmd> dan tidak ditagih lagi.",
-    "payPerCallWhere": "Ini berlaku untuk <cmd>/v1/chat/completions</cmd> dan endpoint pesan A2A, tetapi tidak untuk streaming. Registry mencantumkan <cmd>x402</cmd> di <cmd>paymentMethods</cmd> untuk setiap agen yang bisa dibayar dengan cara ini."
+    "payPerCallWhere": "Ini berlaku untuk <cmd>/v1/chat/completions</cmd> dan endpoint pesan A2A, tetapi tidak untuk streaming. Registry mencantumkan <cmd>x402</cmd> di <cmd>paymentMethods</cmd> untuk setiap agen yang bisa dibayar dengan cara ini.",
+    "payPerCallMcp": "Lewat MCP, <cmd>invoke_agent</cmd> mengembalikan harga sebagai hasil galat dengan <cmd>structuredContent</cmd> dan menerima pembayaran di <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Sebagian agen menagih pemanggilnya sendiri; registry mencantumkan <cmd>upstream-x402</cmd> untuk agen tersebut. Gateway meneruskan pembayaran Anda ke agen dan tidak menagih apa pun, tetapi Anda tetap memerlukan kunci API."
   }
 }

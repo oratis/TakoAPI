@@ -1034,6 +1034,8 @@
     "payPerCallHow": "키 없이 에이전트를 호출하면 <cmd>402</cmd>가 반환되고, <cmd>PAYMENT-REQUIRED</cmd> 헤더에 가격이 담겨 있습니다. x402 클라이언트는 이 조건에 서명한 뒤 <cmd>PAYMENT-SIGNATURE</cmd> 헤더를 붙여 다시 호출합니다:",
     "payPerCallCharge": "결제는 에이전트가 응답한 뒤에만 정산됩니다. 실패한 호출은 위와 같은 규칙에 따라 과금되지 않습니다.",
     "payPerCallOnce": "서명된 결제 하나로 한 번만 호출할 수 있습니다. 다시 보내면 <cmd>409</cmd>가 반환되며 다시 과금되지 않습니다.",
-    "payPerCallWhere": "<cmd>/v1/chat/completions</cmd>와 A2A 메시지 엔드포인트에서 사용할 수 있으며 스트리밍은 지원하지 않습니다. 이 방식으로 결제할 수 있는 에이전트에는 레지스트리의 <cmd>paymentMethods</cmd>에 <cmd>x402</cmd>가 표시됩니다."
+    "payPerCallWhere": "<cmd>/v1/chat/completions</cmd>와 A2A 메시지 엔드포인트에서 사용할 수 있으며 스트리밍은 지원하지 않습니다. 이 방식으로 결제할 수 있는 에이전트에는 레지스트리의 <cmd>paymentMethods</cmd>에 <cmd>x402</cmd>가 표시됩니다.",
+    "payPerCallMcp": "MCP에서는 <cmd>invoke_agent</cmd>가 <cmd>structuredContent</cmd>가 담긴 오류 결과로 가격을 반환하고, 결제는 <cmd>_meta[\"x402/payment\"]</cmd>로 받습니다.",
+    "payPerCallUpstream": "호출자에게 직접 요금을 받는 에이전트도 있으며, 레지스트리에는 <cmd>upstream-x402</cmd>로 표시됩니다. 게이트웨이는 결제를 에이전트에 전달만 하고 요금을 받지 않지만, 이 경우에는 API 키가 필요합니다."
   }
 }

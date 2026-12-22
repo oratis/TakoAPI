@@ -1034,6 +1034,8 @@
     "payPerCallHow": "キーなしでエージェントを呼び出すと<cmd>402</cmd>が返り、その<cmd>PAYMENT-REQUIRED</cmd>ヘッダーに価格が示されます。x402クライアントはその内容に署名し、<cmd>PAYMENT-SIGNATURE</cmd>ヘッダーを付けて呼び出しを繰り返します。",
     "payPerCallCharge": "支払いが確定するのは、エージェントが応答した後です。失敗した呼び出しは、上記と同じ規則により課金されません。",
     "payPerCallOnce": "署名済みの支払い1件で呼び出せるのは1回です。同じものを再送すると<cmd>409</cmd>が返り、二重に課金されることはありません。",
-    "payPerCallWhere": "<cmd>/v1/chat/completions</cmd>とA2Aメッセージのエンドポイントで使えますが、ストリーミングには使えません。この方法で支払えるエージェントには、レジストリの<cmd>paymentMethods</cmd>に<cmd>x402</cmd>が表示されます。"
+    "payPerCallWhere": "<cmd>/v1/chat/completions</cmd>とA2Aメッセージのエンドポイントで使えますが、ストリーミングには使えません。この方法で支払えるエージェントには、レジストリの<cmd>paymentMethods</cmd>に<cmd>x402</cmd>が表示されます。",
+    "payPerCallMcp": "MCPでは、<cmd>invoke_agent</cmd>が<cmd>structuredContent</cmd>付きのエラー結果として価格を返し、支払いを<cmd>_meta[\"x402/payment\"]</cmd>で受け取ります。",
+    "payPerCallUpstream": "呼び出し元に直接課金するエージェントもあり、レジストリでは<cmd>upstream-x402</cmd>と表示されます。ゲートウェイは支払いをエージェントに中継するだけで課金しませんが、この場合はAPIキーが必要です。"
   }
 }

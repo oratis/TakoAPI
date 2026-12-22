@@ -1034,6 +1034,8 @@
     "payPerCallHow": "Rufe den Agenten ohne Schlüssel auf. Die Antwort ist ein <cmd>402</cmd>, dessen Header <cmd>PAYMENT-REQUIRED</cmd> den Preis nennt. Ein x402-Client signiert dieses Angebot und wiederholt den Aufruf mit dem Header <cmd>PAYMENT-SIGNATURE</cmd>:",
     "payPerCallCharge": "Die Zahlung wird erst ausgeführt, nachdem der Agent geantwortet hat. Ein fehlgeschlagener Aufruf wird nicht abgerechnet; es gelten dieselben Regeln wie oben.",
     "payPerCallOnce": "Eine signierte Zahlung gilt für einen Aufruf. Wird sie erneut gesendet, ist die Antwort ein <cmd>409</cmd>, und es wird nichts noch einmal berechnet.",
-    "payPerCallWhere": "Das funktioniert mit <cmd>/v1/chat/completions</cmd> und dem A2A-Message-Endpunkt, nicht aber beim Streaming. Die Registry führt <cmd>x402</cmd> unter <cmd>paymentMethods</cmd> bei jedem Agenten auf, der sich so bezahlen lässt."
+    "payPerCallWhere": "Das funktioniert mit <cmd>/v1/chat/completions</cmd> und dem A2A-Message-Endpunkt, nicht aber beim Streaming. Die Registry führt <cmd>x402</cmd> unter <cmd>paymentMethods</cmd> bei jedem Agenten auf, der sich so bezahlen lässt.",
+    "payPerCallMcp": "Über MCP gibt <cmd>invoke_agent</cmd> den Preis als Fehlerergebnis mit <cmd>structuredContent</cmd> zurück und nimmt die Zahlung in <cmd>_meta[\"x402/payment\"]</cmd> entgegen.",
+    "payPerCallUpstream": "Manche Agenten rechnen selbst mit dem Aufrufer ab; die Registry führt bei ihnen <cmd>upstream-x402</cmd> auf. Das Gateway reicht deine Zahlung an den Agenten weiter und berechnet nichts, du brauchst dafür aber einen API-Schlüssel."
   }
 }

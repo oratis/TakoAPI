@@ -1034,6 +1034,8 @@
     "payPerCallHow": "Ajanı anahtarsız çağırın. Yanıt, <cmd>PAYMENT-REQUIRED</cmd> başlığında fiyatı bildiren bir <cmd>402</cmd> olur. Bir x402 istemcisi bu teklifi imzalar ve çağrıyı <cmd>PAYMENT-SIGNATURE</cmd> başlığıyla yineler:",
     "payPerCallCharge": "Ödeme ancak ajan yanıt verdikten sonra tahsil edilir. Başarısız olan bir çağrı, yukarıdaki kurallara göre ücretlendirilmez.",
     "payPerCallOnce": "İmzalı bir ödeme tek bir çağrı içindir. Yeniden gönderilirse yanıt <cmd>409</cmd> olur ve tekrar ücret alınmaz.",
-    "payPerCallWhere": "Bu yöntem <cmd>/v1/chat/completions</cmd> ve A2A mesaj uç noktasında çalışır, akışta çalışmaz. Kayıt defteri, bu şekilde ödenebilen her ajan için <cmd>paymentMethods</cmd> altında <cmd>x402</cmd> gösterir."
+    "payPerCallWhere": "Bu yöntem <cmd>/v1/chat/completions</cmd> ve A2A mesaj uç noktasında çalışır, akışta çalışmaz. Kayıt defteri, bu şekilde ödenebilen her ajan için <cmd>paymentMethods</cmd> altında <cmd>x402</cmd> gösterir.",
+    "payPerCallMcp": "MCP üzerinden <cmd>invoke_agent</cmd>, fiyatı <cmd>structuredContent</cmd> içeren bir hata sonucu olarak döndürür ve ödemeyi <cmd>_meta[\"x402/payment\"]</cmd> içinde alır.",
+    "payPerCallUpstream": "Bazı ajanlar ücreti çağırandan kendileri alır; kayıt defteri bunlar için <cmd>upstream-x402</cmd> gösterir. Ağ geçidi ödemenizi ajana iletir ve hiçbir ücret almaz, ancak bunun için bir API anahtarı gerekir."
   }
 }

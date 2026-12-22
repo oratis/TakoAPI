@@ -61,6 +61,8 @@ export default function PayPerCall({ sample }: { sample: ReactNode }) {
           <li>{t.rich("payPerCallCharge", tags)}</li>
           <li>{t.rich("payPerCallOnce", tags)}</li>
           <li>{t.rich("payPerCallWhere", tags)}</li>
+          <li>{t.rich("payPerCallMcp", tags)}</li>
+          <li>{t.rich("payPerCallUpstream", tags)}</li>
         </ul>
       </div>
     </div>

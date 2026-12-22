@@ -1034,6 +1034,8 @@
     "payPerCallHow": "不带密钥直接调用智能体,会得到一个 <cmd>402</cmd>,其 <cmd>PAYMENT-REQUIRED</cmd> 响应头写明价格。x402 客户端对该报价签名,再带上 <cmd>PAYMENT-SIGNATURE</cmd> 请求头重新调用:",
     "payPerCallCharge": "智能体回复之后才会结算付款。失败的调用不收费,规则与上文相同。",
     "payPerCallOnce": "一次签名付款只能用于一次调用。重复发送会得到 <cmd>409</cmd>,不会再次收费。",
-    "payPerCallWhere": "适用于 <cmd>/v1/chat/completions</cmd> 和 A2A 消息端点,不支持流式。凡是可以这样付费的智能体,注册表都会在 <cmd>paymentMethods</cmd> 中列出 <cmd>x402</cmd>。"
+    "payPerCallWhere": "适用于 <cmd>/v1/chat/completions</cmd> 和 A2A 消息端点,不支持流式。凡是可以这样付费的智能体,注册表都会在 <cmd>paymentMethods</cmd> 中列出 <cmd>x402</cmd>。",
+    "payPerCallMcp": "通过 MCP 调用时,<cmd>invoke_agent</cmd> 会以带有 <cmd>structuredContent</cmd> 的错误结果返回价格,并从 <cmd>_meta[\"x402/payment\"]</cmd> 接收付款。",
+    "payPerCallUpstream": "有些智能体自行向调用方收费,注册表会为其列出 <cmd>upstream-x402</cmd>。网关只把你的付款转交给智能体,不收取任何费用,但这种情况需要 API 密钥。"
   }
 }

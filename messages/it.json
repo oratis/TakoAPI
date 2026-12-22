@@ -1034,6 +1034,8 @@
     "payPerCallHow": "Chiama l'agente senza chiave. La risposta è un <cmd>402</cmd> il cui header <cmd>PAYMENT-REQUIRED</cmd> indica il prezzo. Un client x402 firma l'offerta e ripete la chiamata con l'header <cmd>PAYMENT-SIGNATURE</cmd>:",
     "payPerCallCharge": "Il pagamento viene regolato solo dopo che l'agente ha risposto. Una chiamata non riuscita non viene addebitata, secondo le stesse regole indicate sopra.",
     "payPerCallOnce": "Un pagamento firmato vale per una chiamata. Se viene inviato di nuovo, la risposta è un <cmd>409</cmd> e non c'è un secondo addebito.",
-    "payPerCallWhere": "Funziona con <cmd>/v1/chat/completions</cmd> e con l'endpoint dei messaggi A2A, ma non in streaming. Il registro riporta <cmd>x402</cmd> in <cmd>paymentMethods</cmd> per ogni agente pagabile in questo modo."
+    "payPerCallWhere": "Funziona con <cmd>/v1/chat/completions</cmd> e con l'endpoint dei messaggi A2A, ma non in streaming. Il registro riporta <cmd>x402</cmd> in <cmd>paymentMethods</cmd> per ogni agente pagabile in questo modo.",
+    "payPerCallMcp": "Tramite MCP, <cmd>invoke_agent</cmd> restituisce il prezzo come risultato di errore con <cmd>structuredContent</cmd> e riceve il pagamento in <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Alcuni agenti fanno pagare direttamente chi li chiama; il registro li indica con <cmd>upstream-x402</cmd>. Il gateway inoltra il pagamento all'agente e non addebita nulla, ma in questo caso serve una chiave API."
   }
 }

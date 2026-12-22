@@ -1034,6 +1034,8 @@
     "payPerCallHow": "Gọi agent mà không kèm khóa. Phản hồi là <cmd>402</cmd> với header <cmd>PAYMENT-REQUIRED</cmd> nêu mức giá. Một client x402 ký đề nghị đó rồi gọi lại kèm header <cmd>PAYMENT-SIGNATURE</cmd>:",
     "payPerCallCharge": "Khoản thanh toán chỉ được quyết toán sau khi agent đã trả lời. Lượt gọi thất bại không bị tính phí, theo đúng các quy tắc ở trên.",
     "payPerCallOnce": "Mỗi khoản thanh toán đã ký dùng cho một lượt gọi. Nếu gửi lại, phản hồi là <cmd>409</cmd> và không bị tính phí lần nữa.",
-    "payPerCallWhere": "Cách này dùng được với <cmd>/v1/chat/completions</cmd> và endpoint tin nhắn A2A, nhưng không dùng được khi streaming. Registry ghi <cmd>x402</cmd> trong <cmd>paymentMethods</cmd> cho mỗi agent có thể trả tiền theo cách này."
+    "payPerCallWhere": "Cách này dùng được với <cmd>/v1/chat/completions</cmd> và endpoint tin nhắn A2A, nhưng không dùng được khi streaming. Registry ghi <cmd>x402</cmd> trong <cmd>paymentMethods</cmd> cho mỗi agent có thể trả tiền theo cách này.",
+    "payPerCallMcp": "Qua MCP, <cmd>invoke_agent</cmd> trả về mức giá dưới dạng kết quả lỗi kèm <cmd>structuredContent</cmd> và nhận khoản thanh toán trong <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Một số agent tự thu phí của người gọi; registry ghi <cmd>upstream-x402</cmd> cho những agent này. Gateway chuyển khoản thanh toán của bạn tới agent và không thu gì, nhưng khi đó bạn cần có khóa API."
   }
 }
