@@ -708,6 +708,7 @@
     "cryptoHint": "Pagas desde tu propia cartera en la página de pago de Coinbase. El crédito se añade en dólares estadounidenses cuando el pago se confirma en la cadena de bloques.",
     "cryptoRefund": "El crédito que no hayas usado se puede reembolsar a la misma cartera en un plazo de 24 horas, menos la comisión de recarga.",
     "pending": "Esperando la confirmación en la cadena de bloques. Tu saldo se actualizará solo cuando se confirme el pago, así que puedes salir de esta página.",
+    "pendingPaypal": "PayPal todavía está procesando este pago, así que no hace falta que pagues de nuevo. Tu saldo se actualizará solo cuando se complete, lo que puede tardar varios días.",
     "limit": "Con esta recarga tu saldo superaría los {max}, contando los pagos aún pendientes."
   },
   "Profile": {

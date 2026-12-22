@@ -43,6 +43,8 @@ export async function POST(req: NextRequest) {
         });
         return NextResponse.json({ error: "capture or credit failed" }, { status: 500 });
       }
+      // "pending" and "unpaid" are answers, not failures: another delivery of the same event
+      // would change neither. The reconciler follows a pending payment until it clears.
       return NextResponse.json({ ok: true, outcome });
     }
     return NextResponse.json({ ok: true });

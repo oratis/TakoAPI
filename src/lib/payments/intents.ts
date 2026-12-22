@@ -17,8 +17,9 @@ export const OPEN_STATUSES = ["CREATED", "PENDING"] as const;
  *
  * Payments still open count as if they had arrived. The limit cannot be applied later,
  * when the money is already here, and otherwise a handful of checkouts opened side by side
- * would each look fine. They stop counting once they are closed, or after a day in case
- * the reconciler is not running.
+ * would each look fine. They stop counting once they are closed. The reconciler touches
+ * `updatedAt` of every open one on each run, so one it has not looked at for a day means that
+ * it is not running, and must not block the buyer for good.
  *
  * The lock and the insert are separate statements on purpose: the second one takes a new
  * snapshot, so it sees what a concurrent request inserted while this one was waiting.
@@ -43,7 +44,7 @@ export async function openIntent(order: {
         + COALESCE((
             SELECT SUM("amountUsd" - "feeUsd") FROM "PaymentIntent"
             WHERE "userId" = ${userId} AND "status" IN ('CREATED', 'PENDING')
-              AND "createdAt" > now() AT TIME ZONE 'UTC' - interval '1 day'
+              AND "updatedAt" > now() AT TIME ZONE 'UTC' - interval '1 day'
           ), 0) <= ${MAX_BALANCE_USD}::numeric
       RETURNING "id"`,
   ]);
@@ -63,6 +64,17 @@ export async function closeIntent(id: string, status: "FAILED" | "EXPIRED"): Pro
   await prisma.paymentIntent.updateMany({
     where: { id, status: { in: [...OPEN_STATUSES] } },
     data: { status },
+  });
+}
+
+/**
+ * A closed order turns out to have been paid, but the money has yet to clear. Only open
+ * intents are looked at again, so leaving this one closed would lose the payment.
+ */
+export async function reopenIntent(id: string): Promise<void> {
+  await prisma.paymentIntent.updateMany({
+    where: { id, status: { in: ["EXPIRED", "FAILED"] } },
+    data: { status: "PENDING" },
   });
 }
 

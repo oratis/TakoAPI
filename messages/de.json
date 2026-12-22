@@ -708,6 +708,7 @@
     "cryptoHint": "Du zahlst mit deiner eigenen Wallet auf der Zahlungsseite von Coinbase. Das Guthaben wird in US-Dollar gutgeschrieben, sobald die Zahlung auf der Blockchain bestätigt ist.",
     "cryptoRefund": "Nicht verbrauchtes Guthaben kann innerhalb von 24 Stunden auf dieselbe Wallet erstattet werden, abzüglich der Aufladegebühr.",
     "pending": "Warten auf die Bestätigung auf der Blockchain. Dein Guthaben wird automatisch aktualisiert, sobald die Zahlung bestätigt ist. Du kannst diese Seite verlassen.",
+    "pendingPaypal": "PayPal bearbeitet diese Zahlung noch, du musst also nicht erneut bezahlen. Dein Guthaben wird automatisch aktualisiert, sobald sie abgeschlossen ist. Das kann mehrere Tage dauern.",
     "limit": "Damit würde dein Guthaben einschließlich noch offener Zahlungen {max} übersteigen."
   },
   "Profile": {

@@ -708,6 +708,7 @@
     "cryptoHint": "Anda membayar dari dompet Anda sendiri di halaman pembayaran Coinbase. Kredit ditambahkan dalam dolar AS setelah pembayaran dikonfirmasi di blockchain.",
     "cryptoRefund": "Kredit yang belum dipakai dapat dikembalikan ke dompet yang sama dalam 24 jam, dikurangi biaya isi ulang.",
     "pending": "Menunggu konfirmasi di blockchain. Saldo Anda diperbarui otomatis setelah pembayaran dikonfirmasi, jadi Anda boleh meninggalkan halaman ini.",
+    "pendingPaypal": "PayPal masih memproses pembayaran ini, jadi Anda tidak perlu membayar lagi. Saldo Anda diperbarui otomatis setelah selesai, yang bisa memakan waktu beberapa hari.",
     "limit": "Isi ulang ini akan membuat saldo Anda melebihi {max}, termasuk pembayaran yang masih terbuka."
   },
   "Profile": {

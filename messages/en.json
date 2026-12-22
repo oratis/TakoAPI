@@ -708,6 +708,7 @@
     "cryptoHint": "You pay from your own wallet on Coinbase's payment page. Credit is added in US dollars once the payment is confirmed on-chain.",
     "cryptoRefund": "Credit you haven't used can be refunded to the same wallet within 24 hours, minus the top-up fee.",
     "pending": "Waiting for on-chain confirmation. Your balance updates by itself once the payment is confirmed, so you can leave this page.",
+    "pendingPaypal": "PayPal is still processing this payment, so there is no need to pay again. Your balance updates by itself once it clears, which can take several days.",
     "limit": "This would take your balance above {max}, counting payments that are still open."
   },
   "Profile": {

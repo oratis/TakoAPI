@@ -15,20 +15,19 @@ export async function GET(req: NextRequest) {
   if (!session?.user?.id) return unauthorized();
   const userId = session.user.id;
 
-  const [balanceUsd, ledger, cryptoTopUps] = await Promise.all([
+  const [balanceUsd, ledger, topUps] = await Promise.all([
     getBalance(userId),
     prisma.ledgerEntry.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
       take: 25,
     }),
-    // What the dashboard polls while a payment waits for the chain. PayPal payments are
-    // decided by the time the buyer is back, so they are not listed.
+    // What the dashboard polls while a payment waits for the chain, or for PayPal to clear it.
     prisma.paymentIntent.findMany({
-      where: { userId, rail: "COINBASE_CHECKOUT", providerRef: { not: null } },
+      where: { userId, providerRef: { not: null } },
       orderBy: { createdAt: "desc" },
       take: 5,
-      select: { id: true, status: true, amountUsd: true },
+      select: { id: true, rail: true, status: true, amountUsd: true },
     }),
   ]);
 
@@ -40,7 +39,7 @@ export async function GET(req: NextRequest) {
       topUpEnabled: paypalConfigured(),
       // Decided per request: crypto depends on where the caller is.
       topUpRails: availableRails(req.headers),
-      cryptoTopUps: cryptoTopUps.map((p) => ({ id: p.id, status: p.status, amountUsd: Number(p.amountUsd) })),
+      topUps: topUps.map((p) => ({ ...p, amountUsd: Number(p.amountUsd) })),
       ledger: ledger.map((e) => ({
         id: e.id,
         type: e.type,

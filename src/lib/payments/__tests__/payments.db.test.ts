@@ -37,6 +37,9 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
     back: typeof import("@/app/api/billing/topup/coinbase/return/route");
     refund: typeof import("@/app/api/billing/refund/route");
     cron: typeof import("@/app/api/cron/payments/route");
+    billing: typeof import("@/app/api/billing/route");
+    paypalBack: typeof import("@/app/api/billing/topup/return/route");
+    paypalWebhook: typeof import("@/app/api/billing/topup/webhook/route");
   };
   let agentId: string;
   let adminId: string;
@@ -60,6 +63,9 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
       back: await import("@/app/api/billing/topup/coinbase/return/route"),
       refund: await import("@/app/api/billing/refund/route"),
       cron: await import("@/app/api/cron/payments/route"),
+      billing: await import("@/app/api/billing/route"),
+      paypalBack: await import("@/app/api/billing/topup/return/route"),
+      paypalWebhook: await import("@/app/api/billing/topup/webhook/route"),
     };
     adminId = (await prisma.user.create({ data: { name: tag, role: "admin" } })).id;
     agentId = (
@@ -616,40 +622,61 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
   });
 
   describe("PayPal", () => {
-    // PayPal captures an order once and answers every other attempt with 422.
-    const paypal = (userId: string, status = "APPROVED") => {
-      const order = { status, paid: status === "COMPLETED" };
+    // PayPal captures an order once and answers every other attempt with 422. The order reads
+    // COMPLETED from then on, whatever became of the money: that is the capture's own status.
+    const paypal = (userId: string, captured: string | null = null, onCapture = "COMPLETED") => {
+      const order = { captured };
       const json = (body: object, http = 200) => new Response(JSON.stringify(body), { status: http });
       const body = () => ({
-        status: order.status,
+        status: order.captured ? "COMPLETED" : "APPROVED",
         purchase_units: [{
           custom_id: userId,
-          payments: { captures: order.paid ? [{ id: "CAP", status: "COMPLETED", amount: { value: "25.00" } }] : [] },
+          payments: { captures: order.captured ? [{ id: "CAP", status: order.captured, amount: { value: "25.00" } }] : [] },
         }],
       });
       const captures = vi.fn();
       vi.stubEnv("PAYPAL_CLIENT_ID", "pp");
       vi.stubEnv("PAYPAL_CLIENT_SECRET", "pp");
+      vi.stubEnv("PAYPAL_WEBHOOK_ID", "wh");
       vi.stubGlobal("fetch", async (target: string) => {
         if (target.endsWith("/token")) return json({ access_token: "t", expires_in: 3600 });
+        if (target.endsWith("/verify-webhook-signature")) return json({ verification_status: "SUCCESS" });
         if (!target.endsWith("/capture")) return json(body());
-        if (order.paid) return json({ name: "UNPROCESSABLE_ENTITY" }, 422);
+        if (order.captured) return json({ name: "UNPROCESSABLE_ENTITY" }, 422);
         captures();
-        Object.assign(order, { status: "COMPLETED", paid: true });
+        order.captured = onCapture;
         return json(body(), 201);
       });
-      return captures;
+      return { captures, order };
+    };
+    const newOrder = async (userId: string, orderId: string, minutes = 0) => {
+      const id = (await intents.openIntent({ userId, rail: "PAYPAL", amountUsd: "25.00", feeUsd: "1.25" }))!;
+      await intents.markPending(id, orderId);
+      if (minutes) await age(id, minutes);
+      return id;
+    };
+    const paypalReturn = async (userId: string, orderId: string) => {
+      signIn(userId);
+      const res = await routes.paypalBack.GET(new NextRequest(`https://takoapi.test/api/billing/topup/return?token=${orderId}`));
+      return Object.fromEntries(new URL(res.headers.get("location")!).searchParams);
+    };
+    const paypalWebhook = async (orderId: string) => {
+      const res = await routes.paypalWebhook.POST(
+        new NextRequest("https://takoapi.test/api/billing/topup/webhook", {
+          method: "POST",
+          headers: { "paypal-transmission-id": "1", "paypal-transmission-sig": "s", "paypal-cert-url": "c" },
+          body: JSON.stringify({ event_type: "CHECKOUT.ORDER.APPROVED", resource: { id: orderId } }),
+        })
+      );
+      return { status: res.status, body: await res.json() };
     };
 
     it("credits an order once when return and webhook race, with or without an intent", async () => {
       for (const withIntent of [true, false]) {
         const userId = await newUser();
         const orderId = `${tag}-${withIntent}`;
-        if (withIntent) {
-          const id = await intents.openIntent({ userId, rail: "PAYPAL", amountUsd: "25.00", feeUsd: "1.25" });
-          await intents.markPending(id!, orderId);
-        }
-        const captures = paypal(userId);
+        if (withIntent) await newOrder(userId, orderId);
+        const { captures } = paypal(userId);
         const outcomes = await Promise.all(Array.from({ length: 6 }, () => captureAndCredit(orderId, userId)));
         expect(captures).toHaveBeenCalledTimes(1);
         expect(outcomes.filter((o) => o === "credited")).toHaveLength(1);
@@ -660,25 +687,89 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
 
     it("is reconciled too: a captured order is credited, an unpaid one lapses uncharged", async () => {
       const userId = await newUser();
-      const pending = async (orderId: string, minutes: number) => {
-        const id = (await intents.openIntent({ userId, rail: "PAYPAL", amountUsd: "25.00", feeUsd: "0" }))!;
-        await intents.markPending(id, orderId);
-        await age(id, minutes);
-        return id;
-      };
-      const paid = await pending(`${tag}-paid`, 5);
+      const paid = await newOrder(userId, `${tag}-paid`, 5);
       paypal(userId, "COMPLETED");
       await reconcile();
       expect(await intentOf(paid)).toMatchObject({ status: "SETTLED" });
 
-      const approved = await pending(`${tag}-approved`, 60);
-      const captures = paypal(userId, "APPROVED");
+      const approved = await newOrder(userId, `${tag}-approved`, 60);
+      const { captures } = paypal(userId);
       await reconcile();
       expect(await intentOf(approved)).toMatchObject({ status: "PENDING" });
       await age(approved, 361);
       await reconcile();
       expect(await intentOf(approved)).toMatchObject({ status: "EXPIRED" });
       expect(captures).not.toHaveBeenCalled();
+    });
+
+    it("credits an eCheck when it clears, days later, and until then says it is pending", async () => {
+      const userId = await newUser();
+      const orderId = `${tag}-echeck`;
+      const id = await newOrder(userId, orderId);
+      const { captures, order } = paypal(userId, null, "PENDING");
+      const seen = await Promise.all([paypalReturn(userId, orderId), paypalWebhook(orderId), paypalReturn(userId, orderId)]);
+      expect(seen).toEqual([
+        { topup: "pending", intent: id },
+        { status: 200, body: { ok: true, outcome: "pending" } },
+        { topup: "pending", intent: id },
+      ]);
+      expect(captures).toHaveBeenCalledTimes(1);
+      const listed = await (await routes.billing.GET(new NextRequest("https://takoapi.test/api/billing"))).json();
+      expect(listed).toMatchObject({ balanceUsd: 0, topUps: [{ id, rail: "PAYPAL", status: "PENDING" }] });
+
+      await age(id, 3 * 24 * 60);
+      await reconcile();
+      expect(await intentOf(id)).toMatchObject({ status: "PENDING" });
+      expect(await ledger(userId)).toEqual([]);
+      expect(events("payment_unresolved")).toEqual([]);
+      await age(id, 15 * 24 * 60); // no longer normal, but never given up on
+      await reconcile();
+      expect(await intentOf(id)).toMatchObject({ status: "PENDING" });
+      expect(events("payment_unresolved")).toMatchObject([{ severity: "ERROR", intentId: id }]);
+
+      order.captured = "COMPLETED";
+      await Promise.all([reconcile(), paypalReturn(userId, orderId), paypalWebhook(orderId), reconcile()]);
+      expect(await intentOf(id)).toMatchObject({ status: "SETTLED" });
+      expect(await ledger(userId)).toEqual([["TOPUP", 25], ["TOPUP_FEE", -1.25]]);
+      expect(await paypalReturn(userId, orderId)).toEqual({ topup: "success" });
+    });
+
+    it("does not lose an uncleared payment for an order it had given up on", async () => {
+      const userId = await newUser();
+      const orderId = `${tag}-late`;
+      const id = await newOrder(userId, orderId, 5);
+      await intents.closePaypalOrder(orderId, userId); // called off, and then paid after all
+      const { order } = paypal(userId, null, "PENDING");
+      expect(await paypalWebhook(orderId)).toMatchObject({ status: 200, body: { outcome: "pending" } });
+      expect(await intentOf(id)).toMatchObject({ status: "PENDING" });
+      order.captured = "COMPLETED";
+      await reconcile();
+      expect(await balance(userId)).toBe(23.75);
+    });
+
+    it("credits nothing for a declined payment, whoever finds out", async () => {
+      const userId = await newUser();
+      const id = await newOrder(userId, `${tag}-declined`);
+      paypal(userId, null, "DECLINED");
+      expect(await paypalReturn(userId, `${tag}-declined`)).toEqual({ topup: "error" });
+      expect(await paypalWebhook(`${tag}-declined`)).toEqual({ status: 200, body: { ok: true, outcome: "unpaid" } });
+      expect(await intentOf(id)).toMatchObject({ status: "FAILED" });
+
+      const later = await newOrder(userId, `${tag}-bounced`, 60);
+      paypal(userId, "DECLINED"); // an eCheck that bounced
+      await reconcile();
+      expect(await intentOf(later)).toMatchObject({ status: "FAILED" });
+      expect(await ledger(userId)).toEqual([]);
+    });
+
+    it("counts a payment that takes days towards the limit, but not one nobody follows up", async () => {
+      const userId = await newUser();
+      const id = await newOrder(userId, `${tag}-days`, 3 * 24 * 60);
+      await prisma.paymentIntent.update({ where: { id }, data: { amountUsd: 1990 } });
+      const more = () => intents.openIntent({ userId, rail: "PAYPAL", amountUsd: "20", feeUsd: "0" });
+      expect(await more()).toBeNull();
+      await prisma.paymentIntent.update({ where: { id }, data: { updatedAt: new Date(Date.now() - 25 * 3_600_000) } });
+      expect(await more()).not.toBeNull();
     });
   });
 });
