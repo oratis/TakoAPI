@@ -228,6 +228,11 @@ export const TOOLS: McpTool[] = [
         );
       if (!token && !x402) throw needsKey();
       const paid = x402?.payment != null;
+      // For when the gateway's own answer is missing. A client that hears only of a failure
+      // starts over, gets asked for a payment again, and pays for the same call twice.
+      const outcomeUnknown = paid
+        ? "\nThe payment sent with this call may still go through. To find out, repeat the call with the same payment; do not make a new one."
+        : "";
       const res = await fetch(`${TAKOAPI_ORIGIN}/v1/agents/${encodeURIComponent(slug)}/message`, {
         method: "POST",
         headers: {
@@ -238,9 +243,12 @@ export const TOOLS: McpTool[] = [
         },
         body: JSON.stringify({ text }),
       }).catch((e) => {
-        throw new ToolError(`Could not reach the TakoAPI gateway: ${String(e)}`);
+        throw new ToolError(`Could not reach the TakoAPI gateway: ${String(e)}${outcomeUnknown}`);
       });
-      const body = await res.text();
+      const body = await res.text().catch((e) => {
+        if (!paid) throw e;
+        throw new ToolError(`The TakoAPI gateway's answer was cut off: ${String(e)}${outcomeUnknown}`);
+      });
       if (res.status === 402 && x402) {
         const terms = paymentRequiredResult(res, body, paid);
         if (terms) return terms;
@@ -250,7 +258,11 @@ export const TOOLS: McpTool[] = [
       if (res.status === 401) {
         throw new ToolError(`TakoAPI rejected the key (401). Create or copy a valid key at ${TAKOAPI_ORIGIN}/dashboard.`);
       }
-      if (!res.ok) throw new ToolError(`Gateway → HTTP ${res.status}: ${body.slice(0, 300)}`);
+      if (!res.ok) {
+        // The gateway answers in JSON, and says itself what became of a payment.
+        const fromGateway = res.headers.get("content-type")?.includes("json");
+        throw new ToolError(`Gateway → HTTP ${res.status}: ${body.slice(0, 300)}${fromGateway ? "" : outcomeUnknown}`);
+      }
       return x402 ? { content: [{ type: "text", text: body }], ...settlementMeta(res) } : body;
     },
   },
