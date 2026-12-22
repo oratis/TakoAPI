@@ -5,6 +5,9 @@ CREATE TYPE "PaymentRail" AS ENUM ('PAYPAL', 'COINBASE_CHECKOUT');
 CREATE TYPE "PaymentStatus" AS ENUM ('CREATED', 'PENDING', 'SETTLED', 'FAILED', 'EXPIRED', 'REFUNDED');
 
 -- CreateEnum
+CREATE TYPE "PaymentRefundStatus" AS ENUM ('REQUESTED', 'PENDING', 'COMPLETED', 'FAILED');
+
+-- CreateEnum
 CREATE TYPE "X402Status" AS ENUM ('CLAIMED', 'PENDING', 'SETTLED', 'VOID', 'FAILED');
 
 -- CreateTable
@@ -15,7 +18,6 @@ CREATE TABLE "PaymentIntent" (
     "providerRef" TEXT,
     "amountUsd" DECIMAL(14,6) NOT NULL,
     "feeUsd" DECIMAL(14,6) NOT NULL DEFAULT 0,
-    "refundedUsd" DECIMAL(14,6) NOT NULL DEFAULT 0,
     "asset" TEXT,
     "network" TEXT,
     "txHash" TEXT,
@@ -23,6 +25,13 @@ CREATE TABLE "PaymentIntent" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
     "settledAt" TIMESTAMP(3),
+    "refundStatus" "PaymentRefundStatus",
+    "refundedUsd" DECIMAL(14,6) NOT NULL DEFAULT 0,
+    "refundKey" TEXT,
+    "refundAttempts" INTEGER NOT NULL DEFAULT 0,
+    "refundRequestedAt" TIMESTAMP(3),
+    "refundRef" TEXT,
+    "refundTxHash" TEXT,
 
     CONSTRAINT "PaymentIntent_pkey" PRIMARY KEY ("id")
 );
@@ -53,6 +62,9 @@ CREATE INDEX "PaymentIntent_status_createdAt_idx" ON "PaymentIntent"("status", "
 
 -- CreateIndex
 CREATE INDEX "PaymentIntent_userId_createdAt_idx" ON "PaymentIntent"("userId", "createdAt");
+
+-- CreateIndex
+CREATE INDEX "PaymentIntent_refundStatus_idx" ON "PaymentIntent"("refundStatus");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "PaymentIntent_rail_providerRef_key" ON "PaymentIntent"("rail", "providerRef");

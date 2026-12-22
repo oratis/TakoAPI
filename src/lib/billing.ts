@@ -323,53 +323,62 @@ export async function grantCredit(
 }
 
 /**
- * Credit a captured PayPal top-up: the gross TOPUP entry and the platform TOPUP_FEE
- * entry together, in one transaction, with a single net balance change.
+ * Credit a paid top-up: the only way a `PaymentIntent` becomes SETTLED. Returns the new
+ * balance in USD, or null when it had been credited already.
  *
- * Why not two `grantCredit` calls: they were two independent transactions, while the
- * idempotency probe in `captureAndCredit` only looks for a TOPUP row. A crash between
- * them (instance reclaimed, DB blip) left the gross credited and the fee unwritten —
- * and the retry then found the TOPUP row, declared "already", and never charged the
- * fee. Every such gap was TAKO_TOPUP_FEE_PCT of a real payment, lost permanently.
- * Writing both in one transaction makes "TOPUP row exists" a truthful proxy for
- * "this top-up is fully settled". Returns the new balance in USD.
+ * The provider's webhook, its redeliveries, the buyer's return and the reconciler all end
+ * up here, possibly at the same moment, and unlike a PayPal capture a crypto checkout has
+ * nothing at the provider that lets only one of them through. So the status change that
+ * entitles us to pay out, both ledger entries and the balance are one statement: whoever
+ * flips the intent credits it, everybody else matches no row, and a crash leaves either
+ * all of it or nothing. It is not an interactive transaction because the losers would
+ * wait for the row lock on a pooled connection (see `tryHold`).
+ *
+ * EXPIRED and FAILED intents can still be settled. The caller has just seen the provider
+ * report the money as received, and our own bookkeeping does not outrank that.
+ *
+ * The amounts come from the intent. Callers must have checked them against what the
+ * provider says was paid.
  */
 export async function applyTopUp(
-  userId: string,
-  grossUsd: number,
-  feeUsd: number,
-  opts: { providerRef: string; note?: string }
-): Promise<number> {
-  const netUsd = Number((grossUsd - feeUsd).toFixed(6));
-  const balance = await prisma.$transaction(async (tx) => {
-    await tx.ledgerEntry.create({
-      data: {
-        userId,
-        type: "TOPUP",
-        amountUsd: grossUsd,
-        note: opts.note ?? null,
-        providerRef: opts.providerRef,
-      },
-    });
-    if (feeUsd > 0) {
-      await tx.ledgerEntry.create({
-        data: {
-          userId,
-          type: "TOPUP_FEE",
-          amountUsd: -feeUsd,
-          note: "Top-up fee",
-          providerRef: opts.providerRef,
-        },
-      });
-    }
-    const cb = await tx.creditBalance.upsert({
-      where: { userId },
-      create: { userId, balanceUsd: netUsd },
-      update: { balanceUsd: { increment: netUsd } },
-    });
-    return cb.balanceUsd;
-  });
-  return Number(balance);
+  intentId: string,
+  paid: {
+    providerRef: string;
+    note: string;
+    asset?: string | null;
+    network?: string | null;
+    txHash?: string | null;
+  }
+): Promise<number | null> {
+  const rows = await prisma.$queryRaw<{ balanceUsd: Prisma.Decimal }[]>`
+    WITH settled AS (
+      UPDATE "PaymentIntent"
+      SET "status" = 'SETTLED',
+          "settledAt" = now() AT TIME ZONE 'UTC',
+          "updatedAt" = now() AT TIME ZONE 'UTC',
+          "providerRef" = ${paid.providerRef},
+          "asset" = ${paid.asset ?? null},
+          "network" = ${paid.network ?? null},
+          "txHash" = ${paid.txHash ?? null}
+      WHERE "id" = ${intentId} AND "status" IN ('CREATED', 'PENDING', 'EXPIRED', 'FAILED')
+      RETURNING "userId", "amountUsd", "feeUsd"
+    ), entries AS (
+      INSERT INTO "LedgerEntry" ("id", "userId", "type", "amountUsd", "note", "providerRef", "createdAt")
+      SELECT ${randomUUID()}, "userId", 'TOPUP'::"LedgerType", "amountUsd", ${paid.note},
+             ${paid.providerRef}, now() AT TIME ZONE 'UTC'
+      FROM settled
+      UNION ALL
+      SELECT ${randomUUID()}, "userId", 'TOPUP_FEE'::"LedgerType", -"feeUsd", 'Top-up fee',
+             ${paid.providerRef}, now() AT TIME ZONE 'UTC'
+      FROM settled WHERE "feeUsd" > 0
+    )
+    INSERT INTO "CreditBalance" ("userId", "balanceUsd", "updatedAt")
+    SELECT "userId", "amountUsd" - "feeUsd", now() AT TIME ZONE 'UTC' FROM settled
+    ON CONFLICT ("userId") DO UPDATE
+      SET "balanceUsd" = "CreditBalance"."balanceUsd" + EXCLUDED."balanceUsd",
+          "updatedAt" = EXCLUDED."updatedAt"
+    RETURNING "balanceUsd"`;
+  return rows[0] ? Number(rows[0].balanceUsd) : null;
 }
 
 /** Current credit balance in USD (0 if no balance row yet). */

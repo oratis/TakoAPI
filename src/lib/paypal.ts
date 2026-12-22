@@ -116,6 +116,50 @@ export async function captureOrder(orderId: string): Promise<CaptureResult> {
   };
 }
 
+export type OrderState = {
+  /** CREATED, PAYER_ACTION_REQUIRED, APPROVED, COMPLETED, VOIDED…; null when PayPal no longer has the order. */
+  status: string | null;
+  /** The capture that took the money, when there is one and it has cleared. */
+  paid: CaptureResult | null;
+};
+
+// Look an order up without changing it. Capturing is refused once an order has been
+// captured, so this is the only way to learn that the money did arrive when the instance
+// that captured it never got to credit the buyer.
+export async function getOrder(orderId: string): Promise<OrderState> {
+  const token = await getAccessToken();
+  const res = await fetch(`${paypalBaseUrl()}/v2/checkout/orders/${encodeURIComponent(orderId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.status === 404) return { status: null, paid: null };
+  if (!res.ok) throw new Error(`PayPal get order failed: HTTP ${res.status}`);
+  const data = (await res.json()) as {
+    status: string;
+    purchase_units?: Array<{
+      custom_id?: string;
+      payments?: {
+        captures?: Array<{ id: string; status: string; custom_id?: string; amount: { value: string } }>;
+      };
+    }>;
+  };
+  const unit = data.purchase_units?.[0];
+  // The order reads COMPLETED as soon as a capture exists, even one still PENDING (an
+  // eCheck) or later DECLINED, so the capture's own status decides.
+  const cap = unit?.payments?.captures?.find((c) => c.status === "COMPLETED");
+  return {
+    status: data.status,
+    paid: cap
+      ? {
+          status: "COMPLETED",
+          captureId: cap.id,
+          amountUsd: Number(cap.amount.value),
+          customId: cap.custom_id ?? unit?.custom_id ?? null,
+        }
+      : null,
+  };
+}
+
 export function paypalWebhookConfigured(): boolean {
   return !!process.env.PAYPAL_WEBHOOK_ID;
 }
