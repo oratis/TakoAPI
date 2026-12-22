@@ -566,7 +566,17 @@
     "editSkillNamed": "Edit skill {name}",
     "deleteSkillNamed": "Hapus skill {name}",
     "editCategoryNamed": "Edit kategori {name}",
-    "deleteCategoryNamed": "Hapus kategori {name}"
+    "deleteCategoryNamed": "Hapus kategori {name}",
+    "colBalance": "Saldo",
+    "adjustCredit": "Sesuaikan saldo",
+    "adjustCreditTitle": "Sesuaikan saldo",
+    "adjustCreditIntro": "{name} memiliki {balance}. Masukkan jumlah negatif untuk mengurangi saldo.",
+    "adjustAmountLabel": "Jumlah dalam USD (maksimal {max, number} ke dua arah)",
+    "adjustReasonLabel": "Alasan (wajib, disimpan di log admin)",
+    "adjustApply": "Terapkan",
+    "adjustInsufficient": "Saldo tersedia pengguna tidak sebanyak itu.",
+    "adjustFailed": "Penyesuaian tidak dapat disimpan. Aman untuk dicoba lagi.",
+    "actionCreditAdjust": "penyesuaian saldo"
   },
   "Auth": {
     "signInTitle": "Masuk ke TakoAPI",

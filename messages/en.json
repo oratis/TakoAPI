@@ -566,7 +566,17 @@
     "editSkillNamed": "Edit skill {name}",
     "deleteSkillNamed": "Delete skill {name}",
     "editCategoryNamed": "Edit category {name}",
-    "deleteCategoryNamed": "Delete category {name}"
+    "deleteCategoryNamed": "Delete category {name}",
+    "colBalance": "Balance",
+    "adjustCredit": "Adjust credit",
+    "adjustCreditTitle": "Adjust credit",
+    "adjustCreditIntro": "{name} has {balance}. Enter a negative amount to take credit away.",
+    "adjustAmountLabel": "Amount in USD (up to {max, number} either way)",
+    "adjustReasonLabel": "Reason (required, kept in the admin log)",
+    "adjustApply": "Apply",
+    "adjustInsufficient": "The user does not have that much available credit.",
+    "adjustFailed": "The adjustment could not be saved. It is safe to try again.",
+    "actionCreditAdjust": "credit adjustment"
   },
   "Auth": {
     "signInTitle": "Sign in to TakoAPI",

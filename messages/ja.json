@@ -566,7 +566,17 @@
     "editSkillNamed": "スキル{name}を編集",
     "deleteSkillNamed": "スキル{name}を削除",
     "editCategoryNamed": "カテゴリ{name}を編集",
-    "deleteCategoryNamed": "カテゴリ{name}を削除"
+    "deleteCategoryNamed": "カテゴリ{name}を削除",
+    "colBalance": "残高",
+    "adjustCredit": "残高を調整",
+    "adjustCreditTitle": "残高の調整",
+    "adjustCreditIntro": "{name} の残高は {balance} です。減らす場合は負の金額を入力してください。",
+    "adjustAmountLabel": "金額(米ドル、1 回につき ±{max, number} まで)",
+    "adjustReasonLabel": "理由(必須、管理ログに記録されます)",
+    "adjustApply": "適用",
+    "adjustInsufficient": "このユーザーの利用可能な残高が足りません。",
+    "adjustFailed": "調整を保存できませんでした。もう一度実行しても問題ありません。",
+    "actionCreditAdjust": "残高調整"
   },
   "Auth": {
     "signInTitle": "TakoAPIにサインイン",

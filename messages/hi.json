@@ -566,7 +566,17 @@
     "editSkillNamed": "स्किल {name} एडिट करें",
     "deleteSkillNamed": "स्किल {name} हटाएँ",
     "editCategoryNamed": "श्रेणी {name} एडिट करें",
-    "deleteCategoryNamed": "श्रेणी {name} हटाएँ"
+    "deleteCategoryNamed": "श्रेणी {name} हटाएँ",
+    "colBalance": "बैलेंस",
+    "adjustCredit": "बैलेंस समायोजित करें",
+    "adjustCreditTitle": "बैलेंस समायोजित करें",
+    "adjustCreditIntro": "{name} का बैलेंस {balance} है। घटाने के लिए ऋणात्मक राशि डालें।",
+    "adjustAmountLabel": "राशि USD में (दोनों ओर अधिकतम {max, number})",
+    "adjustReasonLabel": "कारण (ज़रूरी, एडमिन लॉग में सहेजा जाता है)",
+    "adjustApply": "लागू करें",
+    "adjustInsufficient": "उपयोगकर्ता के पास इतना उपलब्ध बैलेंस नहीं है।",
+    "adjustFailed": "समायोजन सहेजा नहीं जा सका। दोबारा कोशिश करना सुरक्षित है।",
+    "actionCreditAdjust": "बैलेंस समायोजन"
   },
   "Auth": {
     "signInTitle": "TakoAPI में साइन इन करें",

@@ -33,6 +33,7 @@ export async function GET(req: NextRequest) {
           role: true,
           provider: true,
           createdAt: true,
+          creditBalance: { select: { balanceUsd: true, heldUsd: true } },
           _count: { select: { skills: true, likes: true } },
         },
         orderBy: { createdAt: "desc" },

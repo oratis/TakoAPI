@@ -566,7 +566,17 @@
     "editSkillNamed": "스킬 {name} 편집",
     "deleteSkillNamed": "스킬 {name} 삭제",
     "editCategoryNamed": "카테고리 {name} 편집",
-    "deleteCategoryNamed": "카테고리 {name} 삭제"
+    "deleteCategoryNamed": "카테고리 {name} 삭제",
+    "colBalance": "잔액",
+    "adjustCredit": "잔액 조정",
+    "adjustCreditTitle": "잔액 조정",
+    "adjustCreditIntro": "{name}님의 잔액은 {balance}입니다. 차감하려면 음수를 입력하세요.",
+    "adjustAmountLabel": "금액(USD, 1회 ±{max, number}까지)",
+    "adjustReasonLabel": "사유(필수, 관리 로그에 기록됨)",
+    "adjustApply": "적용",
+    "adjustInsufficient": "이 사용자의 사용 가능한 잔액이 부족합니다.",
+    "adjustFailed": "조정을 저장하지 못했습니다. 다시 시도해도 안전합니다.",
+    "actionCreditAdjust": "잔액 조정"
   },
   "Auth": {
     "signInTitle": "TakoAPI에 로그인",

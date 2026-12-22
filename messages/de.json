@@ -566,7 +566,17 @@
     "editSkillNamed": "Skill {name} bearbeiten",
     "deleteSkillNamed": "Skill {name} löschen",
     "editCategoryNamed": "Kategorie {name} bearbeiten",
-    "deleteCategoryNamed": "Kategorie {name} löschen"
+    "deleteCategoryNamed": "Kategorie {name} löschen",
+    "colBalance": "Guthaben",
+    "adjustCredit": "Guthaben anpassen",
+    "adjustCreditTitle": "Guthaben anpassen",
+    "adjustCreditIntro": "{name} hat {balance}. Für einen Abzug einen negativen Betrag eingeben.",
+    "adjustAmountLabel": "Betrag in USD (höchstens {max, number} in beide Richtungen)",
+    "adjustReasonLabel": "Grund (Pflichtfeld, wird im Admin-Log gespeichert)",
+    "adjustApply": "Anwenden",
+    "adjustInsufficient": "So viel verfügbares Guthaben hat dieser Nutzer nicht.",
+    "adjustFailed": "Die Anpassung konnte nicht gespeichert werden. Ein neuer Versuch ist unbedenklich.",
+    "actionCreditAdjust": "Guthabenanpassung"
   },
   "Auth": {
     "signInTitle": "Bei TakoAPI anmelden",

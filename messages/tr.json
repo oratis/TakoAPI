@@ -566,7 +566,17 @@
     "editSkillNamed": "{name} becerisini düzenle",
     "deleteSkillNamed": "{name} becerisini sil",
     "editCategoryNamed": "{name} kategorisini düzenle",
-    "deleteCategoryNamed": "{name} kategorisini sil"
+    "deleteCategoryNamed": "{name} kategorisini sil",
+    "colBalance": "Bakiye",
+    "adjustCredit": "Bakiyeyi düzelt",
+    "adjustCreditTitle": "Bakiyeyi düzelt",
+    "adjustCreditIntro": "{name} kullanıcısının bakiyesi {balance}. Düşmek için negatif tutar girin.",
+    "adjustAmountLabel": "Tutar (USD, her iki yönde en fazla {max, number})",
+    "adjustReasonLabel": "Neden (zorunlu, yönetici günlüğünde saklanır)",
+    "adjustApply": "Uygula",
+    "adjustInsufficient": "Kullanıcının bu kadar kullanılabilir bakiyesi yok.",
+    "adjustFailed": "Düzeltme kaydedilemedi. Yeniden denemek güvenlidir.",
+    "actionCreditAdjust": "bakiye düzeltmesi"
   },
   "Auth": {
     "signInTitle": "TakoAPI'ye giriş yapın",

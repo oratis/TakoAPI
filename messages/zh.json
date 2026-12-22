@@ -566,7 +566,17 @@
     "editSkillNamed": "编辑技能 {name}",
     "deleteSkillNamed": "删除技能 {name}",
     "editCategoryNamed": "编辑分类 {name}",
-    "deleteCategoryNamed": "删除分类 {name}"
+    "deleteCategoryNamed": "删除分类 {name}",
+    "colBalance": "余额",
+    "adjustCredit": "调整余额",
+    "adjustCreditTitle": "调整余额",
+    "adjustCreditIntro": "{name} 当前余额为 {balance}。输入负数可扣减。",
+    "adjustAmountLabel": "金额（美元，单次最多 ±{max, number}）",
+    "adjustReasonLabel": "原因（必填，会记入管理日志）",
+    "adjustApply": "确认调整",
+    "adjustInsufficient": "该用户可用余额不足，无法扣减这么多。",
+    "adjustFailed": "调整未能保存，可以放心重试。",
+    "actionCreditAdjust": "余额调整"
   },
   "Auth": {
     "signInTitle": "登录 TakoAPI",

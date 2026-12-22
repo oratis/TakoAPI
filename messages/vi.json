@@ -566,7 +566,17 @@
     "editSkillNamed": "Sửa kỹ năng {name}",
     "deleteSkillNamed": "Xóa kỹ năng {name}",
     "editCategoryNamed": "Sửa danh mục {name}",
-    "deleteCategoryNamed": "Xóa danh mục {name}"
+    "deleteCategoryNamed": "Xóa danh mục {name}",
+    "colBalance": "Số dư",
+    "adjustCredit": "Điều chỉnh số dư",
+    "adjustCreditTitle": "Điều chỉnh số dư",
+    "adjustCreditIntro": "{name} có {balance}. Nhập số âm để trừ bớt.",
+    "adjustAmountLabel": "Số tiền bằng USD (tối đa {max, number} mỗi chiều)",
+    "adjustReasonLabel": "Lý do (bắt buộc, được lưu trong nhật ký quản trị)",
+    "adjustApply": "Áp dụng",
+    "adjustInsufficient": "Người dùng không có đủ số dư khả dụng.",
+    "adjustFailed": "Không lưu được điều chỉnh. Bạn có thể thử lại an toàn.",
+    "actionCreditAdjust": "điều chỉnh số dư"
   },
   "Auth": {
     "signInTitle": "Đăng nhập vào TakoAPI",

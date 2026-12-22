@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
-import type { AgentProtocol, LedgerType, PricingModel } from "@prisma/client";
+import type { AgentProtocol, PricingModel } from "@prisma/client";
 
 // Phase 3 billing — metering + prepaid-credit ledger. The gateway records every
 // call and, when it has a cost, debits the caller's balance against an immutable
 // ledger. PayPal top-up (src/lib/paypal.ts + /api/billing/topup) credits balances
-// via `applyTopUp`; internal grants/admin adjustments use `grantCredit`.
+// via `applyTopUp`; corrections by an admin go through src/lib/creditAdjustment.ts.
 // See docs/agent-marketplace/03-technical-architecture.md §5–6 and 04-data-model.md §2.
 
 /**
@@ -298,35 +298,10 @@ export async function settleInvocation(
 }
 
 /**
- * Add credits to a user's balance and record the matching ledger entry, atomically.
- * Used by the PayPal top-up capture (type=TOPUP) and for internal grants / admin
- * adjustments. Returns the new balance in USD.
- */
-export async function grantCredit(
-  userId: string,
-  amountUsd: number,
-  opts: { type?: LedgerType; note?: string; providerRef?: string } = {}
-): Promise<number> {
-  const type: LedgerType = opts.type ?? "TOPUP";
-  const balance = await prisma.$transaction(async (tx) => {
-    await tx.ledgerEntry.create({
-      data: { userId, type, amountUsd, note: opts.note ?? null, providerRef: opts.providerRef ?? null },
-    });
-    const cb = await tx.creditBalance.upsert({
-      where: { userId },
-      create: { userId, balanceUsd: amountUsd },
-      update: { balanceUsd: { increment: amountUsd } },
-    });
-    return cb.balanceUsd;
-  });
-  return Number(balance);
-}
-
-/**
  * Credit a captured PayPal top-up: the gross TOPUP entry and the platform TOPUP_FEE
  * entry together, in one transaction, with a single net balance change.
  *
- * Why not two `grantCredit` calls: they were two independent transactions, while the
+ * Why not two separate credits: they were two independent transactions, while the
  * idempotency probe in `captureAndCredit` only looks for a TOPUP row. A crash between
  * them (instance reclaimed, DB blip) left the gross credited and the fee unwritten —
  * and the retry then found the TOPUP row, declared "already", and never charged the

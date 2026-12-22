@@ -32,6 +32,7 @@ const ACTION_BADGE_STYLES: Record<string, string> = {
   approve: "bg-green-50 text-green-700",
   reject: "bg-red-50 text-red-700",
   role_change: "bg-purple-50 text-purple-700",
+  credit_adjust: "bg-amber-50 text-amber-700",
 };
 
 const ACTION_LABEL_KEY: Record<string, string> = {
@@ -41,6 +42,7 @@ const ACTION_LABEL_KEY: Record<string, string> = {
   approve: "actionApproveLog",
   reject: "actionRejectLog",
   role_change: "actionRoleChange",
+  credit_adjust: "actionCreditAdjust",
 };
 
 const TARGET_TYPE_LABEL_KEY: Record<string, string> = {

@@ -566,7 +566,17 @@
     "editSkillNamed": "تعديل المهارة {name}",
     "deleteSkillNamed": "حذف المهارة {name}",
     "editCategoryNamed": "تعديل الفئة {name}",
-    "deleteCategoryNamed": "حذف الفئة {name}"
+    "deleteCategoryNamed": "حذف الفئة {name}",
+    "colBalance": "الرصيد",
+    "adjustCredit": "تعديل الرصيد",
+    "adjustCreditTitle": "تعديل الرصيد",
+    "adjustCreditIntro": "رصيد {name} هو {balance}. أدخل مبلغًا سالبًا للخصم.",
+    "adjustAmountLabel": "المبلغ بالدولار الأمريكي ({max, number} كحد أقصى في الاتجاهين)",
+    "adjustReasonLabel": "السبب (إلزامي، ويُحفظ في سجلّ الإدارة)",
+    "adjustApply": "تطبيق",
+    "adjustInsufficient": "لا يملك المستخدم هذا القدر من الرصيد المتاح.",
+    "adjustFailed": "تعذّر حفظ التعديل. يمكنك إعادة المحاولة بأمان.",
+    "actionCreditAdjust": "تعديل رصيد"
   },
   "Auth": {
     "signInTitle": "تسجيل الدخول إلى TakoAPI",

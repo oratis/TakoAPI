@@ -566,7 +566,17 @@
     "editSkillNamed": "Редактировать навык {name}",
     "deleteSkillNamed": "Удалить навык {name}",
     "editCategoryNamed": "Редактировать категорию {name}",
-    "deleteCategoryNamed": "Удалить категорию {name}"
+    "deleteCategoryNamed": "Удалить категорию {name}",
+    "colBalance": "Баланс",
+    "adjustCredit": "Изменить баланс",
+    "adjustCreditTitle": "Изменение баланса",
+    "adjustCreditIntro": "Баланс {name}: {balance}. Чтобы списать средства, введите отрицательную сумму.",
+    "adjustAmountLabel": "Сумма в долларах США (не более {max, number} в любую сторону)",
+    "adjustReasonLabel": "Причина (обязательно, сохраняется в журнале администратора)",
+    "adjustApply": "Применить",
+    "adjustInsufficient": "У пользователя нет столько доступных средств.",
+    "adjustFailed": "Не удалось сохранить изменение. Можно безопасно повторить.",
+    "actionCreditAdjust": "изменение баланса"
   },
   "Auth": {
     "signInTitle": "Вход в TakoAPI",
