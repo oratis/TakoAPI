@@ -1,0 +1,153 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Which payment methods a caller is shown, and which are accepted. Both answers have to come
+// from the server and agree, so both routes are exercised. No provider and no database: the
+// intents module is replaced, and any request to a provider goes through the fetch stub.
+const state = vi.hoisted(() => ({ session: { user: { id: "u1" } } as { user: { id: string } } | null }));
+const intents = vi.hoisted(() => ({
+  openIntent: vi.fn(),
+  markPending: vi.fn(),
+  closeIntent: vi.fn(),
+}));
+vi.mock("@/lib/auth", () => ({ auth: async () => state.session }));
+vi.mock("@/lib/ratelimit", () => ({ checkRateLimit: async () => ({ ok: true }), rateLimitResponse: vi.fn() }));
+vi.mock("@/lib/requestLog", () => ({
+  withRequestLog: (_req: unknown, _path: string, handler: (ctx: object) => unknown) => handler({}),
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    creditBalance: { findUnique: async () => null },
+    ledgerEntry: { findMany: async () => [] },
+    paymentIntent: { findMany: async () => [] },
+  },
+}));
+vi.mock("@/lib/payments/intents", () => ({ MAX_BALANCE_USD: 2000, OPEN_STATUSES: ["CREATED", "PENDING"], ...intents }));
+
+const INTENT = "8e03978e-40d5-43e8-bc93-6894a57f9324";
+const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
+const provider = vi.fn<typeof fetch>();
+
+const offered = async (headers: Record<string, string> = {}) => {
+  const { GET } = await import("@/app/api/billing/route");
+  return (await (await GET(new NextRequest("http://x/api/billing", { headers }))).json()).topUpRails;
+};
+const topUp = async (body: object, headers: Record<string, string> = {}) => {
+  const { POST } = await import("@/app/api/billing/topup/route");
+  const res = await POST(
+    new NextRequest("http://x/api/billing/topup", { method: "POST", headers, body: JSON.stringify(body) })
+  );
+  return { status: res.status, body: await res.json() };
+};
+
+beforeEach(async () => {
+  state.session = { user: { id: "u1" } };
+  vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("TAKO_COUNTRY_HEADER", "x-client-region");
+  vi.stubEnv("TAKO_CRYPTO_BLOCKED_COUNTRIES", undefined);
+  vi.stubEnv("TAKO_CRYPTO_TOPUP_PAUSED", undefined);
+  vi.stubEnv("TAKO_TOPUP_FEE_PCT", "5");
+  vi.stubEnv("PAYPAL_CLIENT_ID", "pp");
+  vi.stubEnv("PAYPAL_CLIENT_SECRET", "pp");
+  vi.stubEnv("CDP_API_KEY_ID", "key");
+  vi.stubEnv("CDP_API_KEY_SECRET", (await import("./mock-coinbase").then((m) => new m.MockCoinbase())).apiKeySecret);
+  vi.stubEnv("COINBASE_CHECKOUTS_URL", undefined);
+  vi.stubGlobal("fetch", provider);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  intents.openIntent.mockResolvedValue(INTENT);
+  provider.mockReset().mockImplementation(async (url) => {
+    if (String(url).endsWith("/oauth2/token")) return json({ access_token: "t", expires_in: 3600 });
+    if (String(url).includes("paypal.com")) {
+      return json({ id: "ORDER1", links: [{ rel: "approve", href: "https://paypal.test/approve" }] }, 201);
+    }
+    return json({ id: "c1", url: "https://payments.coinbase.test/c1", status: "ACTIVE", amount: "10.00", currency: "USDC" }, 201);
+  });
+});
+
+describe("the crypto option", () => {
+  it("is shown and accepted only outside blocked countries, whatever the UI language", async () => {
+    const zhReader = { "accept-language": "zh-CN", referer: "https://takoapi.com/zh/dashboard" };
+    expect(await offered({ ...zhReader, "x-client-region": "SG" })).toEqual(["paypal", "coinbase_checkout"]);
+    expect(await offered({ "accept-language": "en-US", "x-client-region": "CN" })).toEqual(["paypal"]);
+
+    const crypto = { amountUsd: 10, rail: "coinbase_checkout" };
+    expect(await topUp(crypto, { ...zhReader, "x-client-region": "SG" })).toMatchObject({
+      status: 200,
+      body: { approveUrl: "https://payments.coinbase.test/c1", orderId: "c1" },
+    });
+    intents.openIntent.mockClear();
+    provider.mockClear();
+    for (const region of [{ "x-client-region": "CN" }, { "x-client-region": "ZZ" }, {}] as Record<string, string>[]) {
+      expect(await topUp(crypto, region)).toMatchObject({ status: 403, body: { code: "RAIL_UNAVAILABLE" } });
+    }
+    expect(intents.openIntent).not.toHaveBeenCalled();
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("disappears without credentials, or while paused with them still in place", async () => {
+    const sg = { "x-client-region": "SG" };
+    vi.stubEnv("TAKO_CRYPTO_TOPUP_PAUSED", "true");
+    expect(await offered(sg)).toEqual(["paypal"]);
+    vi.stubEnv("TAKO_CRYPTO_TOPUP_PAUSED", "0");
+    expect(await offered(sg)).toEqual(["paypal", "coinbase_checkout"]);
+    vi.stubEnv("CDP_API_KEY_SECRET", undefined);
+    expect(await offered(sg)).toEqual(["paypal"]);
+    expect((await topUp({ amountUsd: 10, rail: "coinbase_checkout" }, sg)).status).toBe(403);
+    vi.stubEnv("PAYPAL_CLIENT_ID", undefined);
+    expect(await offered(sg)).toEqual([]);
+    expect(await topUp({ amountUsd: 10 }, sg)).toMatchObject({ status: 503, body: { code: "TOPUP_DISABLED" } });
+  });
+
+  it("shouts when production is pointed at the sandbox", async () => {
+    vi.stubEnv("COINBASE_CHECKOUTS_URL", "https://business.coinbase.com/sandbox/api/v1/checkouts");
+    await topUp({ amountUsd: 10, rail: "coinbase_checkout" }, { "x-client-region": "SG" });
+    expect(vi.mocked(console.error).mock.calls.flat().join()).toContain("payment_sandbox_in_production");
+  });
+});
+
+describe("starting a top-up", () => {
+  it("is PayPal when the client names no rail, with the response the frontend has always had", async () => {
+    expect(await topUp({ amountUsd: 10 })).toEqual({
+      status: 200,
+      body: { approveUrl: "https://paypal.test/approve", orderId: "ORDER1" },
+    });
+    expect(intents.openIntent).toHaveBeenCalledWith({ userId: "u1", rail: "PAYPAL", amountUsd: "10.00", feeUsd: "0.50" });
+    expect(intents.markPending).toHaveBeenCalledWith(INTENT, "ORDER1");
+    const order = JSON.parse(String(provider.mock.calls.at(-1)![1]!.body));
+    expect(order.purchase_units[0]).toMatchObject({ amount: { currency_code: "USD", value: "10.00" }, custom_id: "u1" });
+  });
+
+  it("records the amount in cents, as the provider will report it", async () => {
+    await topUp({ amountUsd: 10.129 });
+    expect(intents.openIntent.mock.calls.at(-1)![0]).toMatchObject({ amountUsd: "10.13", feeUsd: "0.51" });
+  });
+
+  it("never reaches a provider when the balance limit says no", async () => {
+    intents.openIntent.mockResolvedValue(null);
+    for (const rail of ["paypal", "coinbase_checkout"]) {
+      expect(await topUp({ amountUsd: 500, rail }, { "x-client-region": "SG" })).toMatchObject({
+        status: 409,
+        body: { code: "BALANCE_LIMIT" },
+      });
+    }
+    expect(provider).not.toHaveBeenCalled();
+  });
+
+  it("closes the intent when the provider does not create the order", async () => {
+    provider.mockImplementation(async () => json({}, 500));
+    expect(await topUp({ amountUsd: 10, rail: "coinbase_checkout" }, { "x-client-region": "SG" })).toMatchObject({
+      status: 502,
+      body: { code: "PROVIDER_ERROR" },
+    });
+    expect(intents.closeIntent).toHaveBeenCalledWith(INTENT, "FAILED");
+    expect(intents.markPending).not.toHaveBeenCalled();
+  });
+
+  it("wants a signed-in user, a known rail and an amount from $5 to $500", async () => {
+    for (const body of [{ amountUsd: 4.99 }, { amountUsd: 501 }, { amountUsd: "10" }, { amountUsd: 10, rail: "x" }, {}]) {
+      expect((await topUp(body)).status).toBe(400);
+    }
+    state.session = null;
+    expect((await topUp({ amountUsd: 10 })).status).toBe(401);
+  });
+});
