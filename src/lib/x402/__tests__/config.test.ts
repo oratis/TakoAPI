@@ -28,7 +28,7 @@ it.each(X402_NETWORKS)("$id names the USDC contract the official package knows",
 });
 
 describe("x402Config", () => {
-  it("defaults to the test network and its public facilitator", () => {
+  it("defaults to the test network and its public facilitator outside production", () => {
     expect(x402Config()).toMatchObject({
       network: { id: "eip155:84532" },
       facilitator: { url: "https://x402.org/facilitator", cdp: null },
@@ -55,6 +55,8 @@ describe("x402Config", () => {
     ["mainnet has half of them", { X402_NETWORK: MAINNET, CDP_API_KEY_ID: "key-id" }],
     ["mainnet has a facilitator override", { X402_NETWORK: MAINNET, ...CDP, X402_FACILITATOR_URL: "http://localhost:4022" }],
     ["the network is not one we know", { X402_NETWORK: "eip155:1" }],
+    ["production does not say which network", { NODE_ENV: "production" }],
+    ["production leaves the network blank", { NODE_ENV: "production", X402_NETWORK: " ", ...CDP }],
     ["the address is missing", { X402_PAY_TO: undefined }],
     ["the address is too short", { X402_PAY_TO: PAY_TO.slice(0, -1) }],
     ["the address fails its checksum", { X402_PAY_TO: PAY_TO.replace("Bc6", "bC6") }],
@@ -62,6 +64,14 @@ describe("x402Config", () => {
   ])("is null when %s", (_name, values) => {
     env(values);
     expect(x402Config()).toBeNull();
+  });
+
+  it.each([
+    ["the test network, for a staging service", "eip155:84532"],
+    ["mainnet", MAINNET],
+  ])("takes %s in production when it is named", (_name, id) => {
+    env({ NODE_ENV: "production", X402_NETWORK: id, ...CDP });
+    expect(x402Config()?.network.id).toBe(id);
   });
 
   it("applies the region gate to each caller", () => {

@@ -84,7 +84,12 @@ export const x402Enabled = () => /^(1|true)$/i.test(process.env.X402_ENABLED?.tr
 /** The payment configuration, or null when x402 is off or cannot work as configured. */
 export function x402Config(): X402Config | null {
   if (!x402Enabled()) return null;
-  const id = process.env.X402_NETWORK?.trim() || BASE_SEPOLIA.id;
+  const inProduction = process.env.NODE_ENV === "production";
+  const named = process.env.X402_NETWORK?.trim();
+  // No default there: test USDC is free to anyone, so a forgotten variable would give paid
+  // agents away.
+  if (!named && inProduction) return notOffered("X402_NETWORK must be set in production");
+  const id = named || BASE_SEPOLIA.id;
   const network = X402_NETWORKS.find((n) => n.id === id);
   if (!network) return notOffered(`unsupported X402_NETWORK '${id}'`);
   // Strict: a mixed-case address must carry a valid checksum. A typo here sends every
@@ -93,10 +98,10 @@ export function x402Config(): X402Config | null {
   if (!isAddress(payTo) || payTo === zeroAddress) return notOffered("X402_PAY_TO is not a valid address");
   const facilitator = facilitatorFor(network);
   if (!facilitator) return null;
-  if (network.testnet && process.env.NODE_ENV === "production") {
-    // Legitimate on a staging service, and the default. On the real one it means paid
-    // agents are being served for coins anyone can get for free.
-    reportOnce("WARNING", `x402 accepts worthless test USDC on ${network.id}; set X402_NETWORK for real payments`);
+  if (network.testnet && inProduction) {
+    // Legitimate on a staging service. On the real one it means paid agents are being served
+    // for coins anyone can get for free.
+    reportOnce("WARNING", `x402 accepts worthless test USDC on ${network.id}; set X402_NETWORK to ${BASE.id} for real payments`);
   }
   return { network, payTo, facilitator };
 }
