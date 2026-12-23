@@ -88,7 +88,8 @@ beforeEach(() => {
     }
     const slug = url.startsWith(TAKOAPI_ORIGIN) && /\/v1\/agents\/([^/]+)\/message$/.exec(url)?.[1];
     if (!slug) return agentCalls(url, init);
-    gatewayCalls(new Headers(init.headers));
+    const lost = await gatewayCalls(new Headers(init.headers));
+    if (lost) return lost;
     const headers = new Headers(init.headers);
     // As the load balancer does: it says where *this* request comes from, our own server.
     headers.set("x-country", "US");
@@ -169,6 +170,20 @@ describe("invoke_agent paid with x402", () => {
     expect(again.structuredContent).toBeUndefined();
     expect(again.content[0].text).toMatch(/HTTP 409.*already used/);
     expect(agentCalls).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["the connection drops", () => Promise.reject(new Error("socket hang up"))],
+    ["a proxy answers instead of the gateway", async () => new Response("<h1>504</h1>", { status: 504, headers: { "content-type": "text/html" } })],
+  ])("does not suggest that nothing was paid when %s", async (_name, lost) => {
+    const payment = await pay(await invoke());
+    gatewayCalls.mockImplementationOnce(lost);
+    const res = await invoke(payment);
+    expect(res.isError).toBe(true);
+    expect(res.structuredContent).toBeUndefined();
+    expect(res.content[0].text).toMatch(/may still go through.*same payment/);
+    gatewayCalls.mockImplementationOnce(lost);
+    expect((await invoke()).content[0].text).toMatch(/^(Could not reach the TakoAPI gateway: Error: socket hang up|Gateway → HTTP 504: <h1>504<\/h1>)$/);
   });
 
   it("does not charge for a task that failed", async () => {

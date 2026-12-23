@@ -15,7 +15,9 @@ describe("classifySettlement", () => {
     ["FAILED", { errorReason: "settle_exact_failed_onchain", transaction: TX, statusCode: 500 }],
     ["FAILED", { errorReason: "invalid_exact_evm_transaction_failed", transaction: TX }],
     ["FAILED", { errorReason: "invalid_exact_evm_insufficient_balance", transaction: "" }],
+    ["FAILED", { errorReason: "settle_exact_failed_onchain", statusCode: 400 }],
     // Anything that leaves room for the money having moved.
+    ["PENDING", { errorReason: "invalid_exact_evm_transaction_failed", transaction: "" }], // sending it threw
     ["PENDING", { errorReason: "invalid_exact_evm_transfer_event_mismatch", transaction: TX }],
     ["PENDING", { errorReason: "settlement_pending", transaction: TX, statusCode: 500 }],
     ["PENDING", { errorReason: "settlement_pending", transaction: "" }],

@@ -175,6 +175,18 @@ describe.each(routes)("$name", ({ call, send, resource }) => {
     for (const r of answers.filter((r) => r.status === 409)) expect(r.headers.get("PAYMENT-REQUIRED")).toBeNull();
   });
 
+  it("does not ask for a new payment when this one was spent while it was being checked", async () => {
+    const header = await sign();
+    let first: Response | undefined;
+    facilitator.current.duringVerify = async () => (first = await call({ "payment-signature": header }));
+    const second = await call({ "payment-signature": header });
+    expect(first!.status).toBe(200);
+    expect(second.status).toBe(409);
+    expect(second.headers.get("PAYMENT-REQUIRED")).toBeNull();
+    expect(await second.text()).toContain("charged once");
+    expect(agentCalls).toHaveBeenCalledTimes(1);
+  });
+
   it("recognises a used payment in another spelling, and does not ask for a new one", async () => {
     const signed = await buyer.pay(await call());
     expect((await call({ "payment-signature": paymentHeader(signed) })).status).toBe(200);
@@ -255,6 +267,22 @@ describe.each(routes)("$name", ({ call, send, resource }) => {
     facilitator.current.settleModes = ["pending", "refused"];
     expect((await call({ "payment-signature": header })).status).toBe(200);
     expect(payment().status).toBe("PENDING");
+  });
+
+  it("believes a revert only of the transaction that was pending", async () => {
+    // Another one reverts because the first went through. Asking for money now would be asking twice.
+    const paid = await sign();
+    facilitator.current.settleModes = ["pending", "resent"];
+    const answered = await call({ "payment-signature": paid });
+    expect(answered.status).toBe(200);
+    expect(answered.headers.get("PAYMENT-REQUIRED")).toBeNull();
+    const [first] = facilitator.current.spent.values();
+    expect(db.payments[0]).toMatchObject({ status: "PENDING", txHash: first });
+
+    const unpaid = await sign();
+    facilitator.current.settleModes = ["pending", "reverted"];
+    expect((await call({ "payment-signature": unpaid })).status).toBe(402);
+    expect(db.payments[1]).toMatchObject({ status: "FAILED", errorReason: "settle_exact_failed_onchain" });
   });
 
   it("treats a settlement that gives no answer as possibly paid", async () => {

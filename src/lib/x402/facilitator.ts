@@ -92,13 +92,12 @@ const INCONCLUSIVE = new Set([
   "unexpected_settle_error",
   "unknown_error",
 ]);
-// Failures that name a transaction and still prove it did not pay: its receipt says so. The
-// first is CDP's code, the others are the x402 reference facilitator's.
-const FAILED_ON_CHAIN = new Set([
-  "settle_exact_failed_onchain",
-  "invalid_exact_evm_transaction_failed",
-  "invalid_transaction_state",
-]);
+// CDP's word for a transaction that was sent and reverted.
+const REVERTED = "settle_exact_failed_onchain";
+// The x402 reference facilitator's words for the same. Only with a transaction, whose receipt
+// they go by: without one they say that sending it threw, which a lost connection does too,
+// after the transaction has left.
+const REVERTED_IF_NAMED = new Set(["invalid_exact_evm_transaction_failed", "invalid_transaction_state"]);
 
 type RawSettlement = {
   success?: boolean;
@@ -116,10 +115,14 @@ export function classifySettlement(raw: RawSettlement): SettleOutcome {
       : { status: "PENDING", reason: "settled_without_transaction", txHash: null };
   }
   const reason = raw.errorReason || "unknown_error";
+  const reverted = reason === REVERTED || (txHash !== null && REVERTED_IF_NAMED.has(reason));
   const inconclusive =
-    INCONCLUSIVE.has(reason) ||
-    /timed_?out|timeout|pending/.test(reason) ||
-    (!FAILED_ON_CHAIN.has(reason) && (txHash !== null || (raw.statusCode ?? 200) >= 500));
+    !reverted &&
+    (INCONCLUSIVE.has(reason) ||
+      REVERTED_IF_NAMED.has(reason) ||
+      /timed_?out|timeout|pending/.test(reason) ||
+      txHash !== null ||
+      (raw.statusCode ?? 200) >= 500);
   return { status: inconclusive ? "PENDING" : "FAILED", reason, txHash };
 }
 
@@ -150,7 +153,8 @@ export async function settlePayment(
   const second = await settleOnce(config, payload, requirements);
   if (second.status === "SETTLED") return second;
   // A refusal now proves nothing: "nonce already used" is what success looks like the second
-  // time. Only a transaction seen to fail on the chain is final.
-  if (second.status === "FAILED" && FAILED_ON_CHAIN.has(second.reason)) return second;
+  // time. Nor does a revert, unless it is of the transaction we asked about. A facilitator
+  // that has lost track of that one sends another, which reverts because the first one paid.
+  if (second.status === "FAILED" && second.txHash === first.txHash) return second;
   return first;
 }

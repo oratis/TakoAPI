@@ -191,17 +191,21 @@ export async function takePayment(
   const accepted = check.payment;
   const key = claimKey(offer, accepted);
   const { payer } = accepted;
+  const findClaim = () =>
+    prisma.x402Payment.findUnique({ where: { network_asset_payer_nonce: key }, select: { status: true } });
   try {
     // Ahead of the verification, which would call a spent authorization invalid. That is a
     // 402, and to a client whose first answer got lost on the way a 402 says "pay again".
-    const used = await prisma.x402Payment.findUnique({
-      where: { network_asset_payer_nonce: key },
-      select: { status: true },
-    });
+    const used = await findClaim();
     if (used) return refuse(alreadyUsed(used.status), "already_used", { payer });
 
     const verified = await verifyPayment(offer.config, accepted.facilitatorPayload, offer.requirements, payer);
-    if (!verified.ok && verified.kind === "invalid") return invalid(verified.reason, { payer });
+    if (!verified.ok && verified.kind === "invalid") {
+      // Or it was spent while we asked, by the same payment sent twice.
+      const meanwhile = await findClaim();
+      if (meanwhile) return refuse(alreadyUsed(meanwhile.status), "already_used", { payer });
+      return invalid(verified.reason, { payer });
+    }
     if (!verified.ok) {
       log("ERROR", "x402_verify_unavailable", { detail: verified.detail, agentSlug: offer.agentSlug });
       return refuse(

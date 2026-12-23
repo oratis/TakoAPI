@@ -92,6 +92,7 @@ export type SettleMode =
   | "pending" // sent, no confirmation: HTTP 500 with a transaction, as CDP answers it
   | "refused" // the wallet was emptied between verify and settle
   | "reverted"
+  | "resent" // lost track of what it sent and sent another, which reverts: the nonce is spent
   | "hang" // no answer at all
   | "lands-then-hangs"; // the worst case: paid, and nobody told us
 
@@ -99,6 +100,8 @@ export class MockFacilitator {
   calls = { verify: 0, settle: 0 };
   settleModes: SettleMode[] = ["ok"];
   verifyDown = false;
+  /** Runs once, before the next verification is answered: what else happens in the meantime. */
+  duringVerify: (() => Promise<unknown>) | null = null;
   /** `${payer}:${nonce}` of every authorization the chain has seen, with its transaction. */
   spent = new Map<string, string>();
   requests: Array<{ path: string; body: Record<string, unknown>; headers: Headers }> = [];
@@ -116,6 +119,9 @@ export class MockFacilitator {
     if (path.endsWith("/verify")) {
       this.calls.verify++;
       if (this.verifyDown) return new Response("upstream error", { status: 503 });
+      const meanwhile = this.duringVerify;
+      this.duringVerify = null;
+      await meanwhile?.();
       const invalidReason = await this.problem(a, signature, paymentRequirements, key);
       return invalidReason
         ? Response.json({ isValid: false, invalidReason, payer: a.from }, { status: 400 })
@@ -133,6 +139,8 @@ export class MockFacilitator {
         return failed("insufficient_funds", 400);
       case "reverted":
         return failed("settle_exact_failed_onchain", 400, tx);
+      case "resent":
+        return failed("invalid_exact_evm_transaction_failed", 400, generatePrivateKey());
       case "hang":
         return new Promise(() => {});
       case "lands-then-hangs":
