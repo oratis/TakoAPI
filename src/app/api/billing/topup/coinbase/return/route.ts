@@ -3,9 +3,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { withRequestLog } from "@/lib/requestLog";
 import { errorText, logPayment } from "@/lib/payments/log";
+import { dashboardUrl } from "@/lib/payments/return";
 import { syncIntent, type TopUpState } from "@/lib/payments/settle";
-
-const BASE = process.env.NEXTAUTH_URL?.replace(/\/$/, "") || "https://takoapi.com";
 
 // Coinbase sends the buyer here from its payment page. That proves nothing: the redirect
 // means the payment was authorised, not that it completed, and anyone can type this URL.
@@ -16,9 +15,7 @@ export async function GET(req: NextRequest) {
     const params = new URL(req.url).searchParams;
     const id = params.get("intent") ?? "";
     const back = (status: "success" | "pending" | "error") =>
-      NextResponse.redirect(
-        `${BASE}/dashboard?topup=${status}${status === "pending" ? `&intent=${encodeURIComponent(id)}` : ""}`
-      );
+      NextResponse.redirect(dashboardUrl(params.get("locale"), status, status === "pending" ? id : undefined));
 
     const session = await auth();
     logCtx.userId = session?.user?.id ?? null;
