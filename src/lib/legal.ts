@@ -56,7 +56,7 @@ function english(op: Operator | null): Texts {
         heading: "Prepaid credit",
         body: [
           "Credit is counted in US dollars and can only be used to pay for calls made through TakoAPI. It is not a bank deposit or a digital asset. It earns no interest, cannot be transferred to another user, and cannot be withdrawn as cash. Our refund policy describes when a purchase can be reversed.",
-          "A top-up may carry a fee, which is taken out of the credit you receive and listed in your dashboard. We refuse top-ups that would take a balance above $2,000.",
+          "A top-up may carry a fee, which is shown before you pay and taken out of the credit you receive. We refuse top-ups that would take a balance above $2,000.",
         ],
       },
       {
@@ -198,7 +198,7 @@ function chinese(op: Operator | null): Texts {
         heading: "预付额度",
         body: [
           "额度以美元计，只能用于支付通过 TakoAPI 进行的调用。它不是存款，也不是数字资产；不计利息，不能转给其他用户，也不能提现。什么情况下可以撤销购买，见退款政策。",
-          "充值可能收取手续费，从到账额度中扣除，并列在控制台中。充值后余额将超过 2,000 美元的，我们不予受理。",
+          "充值可能收取手续费，付款前会显示，并从到账额度中扣除。充值后余额将超过 2,000 美元的，我们不予受理。",
         ],
       },
       {

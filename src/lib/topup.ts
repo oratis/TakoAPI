@@ -4,6 +4,7 @@ import { captureOrder, getOrder, type Capture } from "@/lib/paypal";
 import { applyTopUp } from "@/lib/billing";
 import { closeIntent, reopenIntent } from "@/lib/payments/intents";
 import { errorText, logPayment } from "@/lib/payments/log";
+import { feeOn } from "@/lib/topUpFee";
 
 // Platform fee on a top-up, as a percent of the gross amount. 0 = none.
 export function topUpFeePct(): number {
@@ -13,7 +14,7 @@ export function topUpFeePct(): number {
 
 /** The fee on one top-up in USD, rounded to cents. Fixed on the intent when it is opened. */
 export function topUpFeeUsd(grossUsd: number): string {
-  return (grossUsd * (topUpFeePct() / 100)).toFixed(2);
+  return feeOn(grossUsd, topUpFeePct());
 }
 
 export type CreditOutcome =

@@ -528,6 +528,7 @@
     "targetAgent": "agent",
     "targetCategory": "category",
     "targetUser": "user",
+    "targetPayment": "payment",
     "adminNavLabel": "Admin sections",
     "retry": "Retry",
     "close": "Close",
@@ -576,7 +577,8 @@
     "adjustApply": "Apply",
     "adjustInsufficient": "The user does not have that much available credit.",
     "adjustFailed": "The adjustment could not be saved. It is safe to try again.",
-    "actionCreditAdjust": "credit adjustment"
+    "actionCreditAdjust": "credit adjustment",
+    "actionTopupRefund": "top-up refund"
   },
   "Auth": {
     "signInTitle": "Sign in to TakoAPI",
@@ -705,6 +707,7 @@
     "paypal": "PayPal",
     "crypto": "Crypto (USDC)",
     "payCrypto": "Pay with USDC",
+    "fee": "A top-up fee of {fee} is taken out of this amount. You receive {credit} in credit.",
     "cryptoHint": "You pay from your own wallet on Coinbase's payment page. Credit is added in US dollars once the payment is confirmed on-chain.",
     "cryptoRefund": "Credit you haven't used can be refunded to the same wallet within 24 hours, minus the top-up fee.",
     "pending": "Waiting for on-chain confirmation. Your balance updates by itself once the payment is confirmed, so you can leave this page.",

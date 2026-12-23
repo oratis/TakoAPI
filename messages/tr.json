@@ -528,6 +528,7 @@
     "targetAgent": "ajan",
     "targetCategory": "kategori",
     "targetUser": "kullanıcı",
+    "targetPayment": "ödeme",
     "adminNavLabel": "Yönetim bölümleri",
     "retry": "Yeniden dene",
     "close": "Kapat",
@@ -576,7 +577,8 @@
     "adjustApply": "Uygula",
     "adjustInsufficient": "Kullanıcının bu kadar kullanılabilir bakiyesi yok.",
     "adjustFailed": "Düzeltme kaydedilemedi. Yeniden denemek güvenlidir.",
-    "actionCreditAdjust": "bakiye düzeltmesi"
+    "actionCreditAdjust": "bakiye düzeltmesi",
+    "actionTopupRefund": "yükleme iadesi"
   },
   "Auth": {
     "signInTitle": "TakoAPI'ye giriş yapın",
@@ -705,6 +707,7 @@
     "paypal": "PayPal",
     "crypto": "Kripto (USDC)",
     "payCrypto": "USDC ile öde",
+    "fee": "Bu tutardan {fee} yükleme ücreti düşülür. Hesabınıza {credit} kredi eklenir.",
     "cryptoHint": "Coinbase'in ödeme sayfasında kendi cüzdanınızdan ödersiniz. Ödeme zincir üzerinde onaylandığında kredi ABD doları olarak eklenir.",
     "cryptoRefund": "Kullanmadığınız kredi, yükleme ücreti düşülerek 24 saat içinde aynı cüzdana iade edilebilir.",
     "pending": "Zincir üzerinde onay bekleniyor. Ödeme onaylandığında bakiyeniz kendiliğinden güncellenir, bu sayfadan ayrılabilirsiniz.",

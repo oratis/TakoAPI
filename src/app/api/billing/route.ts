@@ -6,6 +6,7 @@ import { paypalConfigured } from "@/lib/paypal";
 import { unauthorized } from "@/lib/api";
 import { NO_STORE_HEADERS } from "@/lib/http";
 import { availableRails } from "@/lib/payments/rails";
+import { topUpFeePct } from "@/lib/topup";
 
 // Credits + ledger summary for the current user. Backs the dashboard billing
 // panel. Balance and the immutable ledger are written by src/lib/billing.ts
@@ -39,6 +40,8 @@ export async function GET(req: NextRequest) {
       topUpEnabled: paypalConfigured(),
       // Decided per request: crypto depends on where the caller is.
       topUpRails: availableRails(req.headers),
+      // Taken out of the credit, so the buyer has to see it before paying.
+      topUpFeePct: topUpFeePct(),
       topUps: topUps.map((p) => ({ ...p, amountUsd: Number(p.amountUsd) })),
       ledger: ledger.map((e) => ({
         id: e.id,

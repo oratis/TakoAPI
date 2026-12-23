@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { feeOn } from "@/lib/topUpFee";
 
 // Which payment methods a caller is shown, and which are accepted. Both answers have to come
 // from the server and agree, so both routes are exercised. No provider and no database: the
@@ -28,10 +29,11 @@ const INTENT = "8e03978e-40d5-43e8-bc93-6894a57f9324";
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
 const provider = vi.fn<typeof fetch>();
 
-const offered = async (headers: Record<string, string> = {}) => {
+const billing = async (headers: Record<string, string> = {}) => {
   const { GET } = await import("@/app/api/billing/route");
-  return (await (await GET(new NextRequest("http://x/api/billing", { headers }))).json()).topUpRails;
+  return (await GET(new NextRequest("http://x/api/billing", { headers }))).json();
 };
+const offered = async (headers?: Record<string, string>) => (await billing(headers)).topUpRails;
 const topUp = async (body: object, headers: Record<string, string> = {}) => {
   const { POST } = await import("@/app/api/billing/topup/route");
   const res = await POST(
@@ -120,6 +122,14 @@ describe("starting a top-up", () => {
   it("records the amount in cents, as the provider will report it", async () => {
     await topUp({ amountUsd: 10.129 });
     expect(intents.openIntent.mock.calls.at(-1)![0]).toMatchObject({ amountUsd: "10.13", feeUsd: "0.51" });
+  });
+
+  it.each([5, 7.77, 10.129, 499.99])("charges the fee the dashboard announced for $%s", async (amountUsd) => {
+    vi.stubEnv("TAKO_TOPUP_FEE_PCT", "5.5");
+    const announced = feeOn(amountUsd, (await billing()).topUpFeePct);
+    await topUp({ amountUsd });
+    expect(Number(announced)).toBeGreaterThan(0);
+    expect(intents.openIntent.mock.calls.at(-1)![0].feeUsd).toBe(announced);
   });
 
   it("never reaches a provider when the balance limit says no", async () => {

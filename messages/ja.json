@@ -528,6 +528,7 @@
     "targetAgent": "エージェント",
     "targetCategory": "カテゴリ",
     "targetUser": "ユーザー",
+    "targetPayment": "支払い",
     "adminNavLabel": "管理セクション",
     "retry": "再試行",
     "close": "閉じる",
@@ -576,7 +577,8 @@
     "adjustApply": "適用",
     "adjustInsufficient": "このユーザーの利用可能な残高が足りません。",
     "adjustFailed": "調整を保存できませんでした。もう一度実行しても問題ありません。",
-    "actionCreditAdjust": "残高調整"
+    "actionCreditAdjust": "残高調整",
+    "actionTopupRefund": "チャージの返金"
   },
   "Auth": {
     "signInTitle": "TakoAPIにサインイン",
@@ -705,6 +707,7 @@
     "paypal": "PayPal",
     "crypto": "暗号資産（USDC）",
     "payCrypto": "USDC で支払う",
+    "fee": "この金額からチャージ手数料 {fee} が差し引かれ、{credit} 分のクレジットが追加されます。",
     "cryptoHint": "Coinbase の支払いページで、ご自身のウォレットから支払います。オンチェーンで支払いが確認されると、米ドル建てでクレジットが追加されます。",
     "cryptoRefund": "未使用のクレジットは、24 時間以内であれば支払い元のウォレットに返金できます（チャージ手数料を除く）。",
     "pending": "オンチェーンでの確認を待っています。確認されると残高は自動で更新されるため、このページを離れてもかまいません。",

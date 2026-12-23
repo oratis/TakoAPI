@@ -5,17 +5,22 @@ import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { fetchJson } from "@/hooks/useAsync";
 import { Link } from "@/i18n/navigation";
+import { feeOn } from "@/lib/topUpFee";
 
 type Rail = "paypal" | "coinbase_checkout";
 export type TopUpInfo = {
   topUpEnabled: boolean;
   /** Payment methods the server offers this visitor. Missing from an older deploy. */
   topUpRails?: Rail[];
+  /** Percent of the amount paid that does not become credit. */
+  topUpFeePct?: number;
   /** The latest payments, whatever became of them. */
   topUps?: Array<{ id: string; rail: "PAYPAL" | "COINBASE_CHECKOUT"; status: string; amountUsd: number }>;
 };
 type Notice = "success" | "error" | "cancel" | "pending" | "pendingPaypal" | "limit";
 
+const MIN_AMOUNT = 5;
+const MAX_AMOUNT = 500;
 const MAX_BALANCE = "$2,000";
 
 /** Where a payment stands, in terms of what to tell the buyer. */
@@ -47,6 +52,10 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
   const [busy, setBusy] = useState(false);
   const [localNotice, setLocalNotice] = useState<Notice | null>(null);
   const rail = chosen && rails.includes(chosen) ? chosen : rails[0];
+
+  const gross = Number(amount);
+  const payable = gross >= MIN_AMOUNT && gross <= MAX_AMOUNT;
+  const fee = payable ? feeOn(gross, billing?.topUpFeePct ?? 0) : "0.00";
 
   // The provider's return route comes back as ?topup=success|error|cancel|pending. The
   // value is read straight from the URL on every render instead of being copied into state
@@ -96,8 +105,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
   };
 
   const submit = async () => {
-    const amountUsd = Number(amount);
-    if (!Number.isFinite(amountUsd) || amountUsd < 5) {
+    if (!payable) {
       setLocalNotice("error");
       return;
     }
@@ -107,7 +115,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
       const res = await fetch("/api/billing/topup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountUsd, rail }),
+        body: JSON.stringify({ amountUsd: gross, rail }),
       });
       const data = (await res.json()) as { approveUrl?: string; code?: string };
       if (res.ok && data.approveUrl) {
@@ -174,8 +182,8 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
               <input
                 id="topup"
                 type="number"
-                min={5}
-                max={500}
+                min={MIN_AMOUNT}
+                max={MAX_AMOUNT}
                 step={1}
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
@@ -192,6 +200,11 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
               {busy ? td("topUpRedirecting") : rail === "paypal" ? td("topUpButton") : t("payCrypto")}
             </button>
           </div>
+          {Number(fee) > 0 && (
+            <p className="mt-3 text-xs text-gray-600">
+              {t("fee", { fee: `$${fee}`, credit: `$${(gross - Number(fee)).toFixed(2)}` })}
+            </p>
+          )}
           {rail === "coinbase_checkout" && (
             <p className="mt-3 text-xs text-gray-600">
               {t("cryptoHint")} {t("cryptoRefund")}{" "}

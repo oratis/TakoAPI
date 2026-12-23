@@ -528,6 +528,7 @@
     "targetAgent": "agent",
     "targetCategory": "danh mục",
     "targetUser": "người dùng",
+    "targetPayment": "thanh toán",
     "adminNavLabel": "Mục quản trị",
     "retry": "Thử lại",
     "close": "Đóng",
@@ -576,7 +577,8 @@
     "adjustApply": "Áp dụng",
     "adjustInsufficient": "Người dùng không có đủ số dư khả dụng.",
     "adjustFailed": "Không lưu được điều chỉnh. Bạn có thể thử lại an toàn.",
-    "actionCreditAdjust": "điều chỉnh số dư"
+    "actionCreditAdjust": "điều chỉnh số dư",
+    "actionTopupRefund": "hoàn tiền nạp"
   },
   "Auth": {
     "signInTitle": "Đăng nhập vào TakoAPI",
@@ -705,6 +707,7 @@
     "paypal": "PayPal",
     "crypto": "Tiền mã hóa (USDC)",
     "payCrypto": "Thanh toán bằng USDC",
+    "fee": "Phí nạp tiền {fee} được trừ vào số tiền này. Bạn nhận được {credit} tín dụng.",
     "cryptoHint": "Bạn thanh toán từ ví của mình trên trang thanh toán của Coinbase. Tín dụng được cộng bằng đô la Mỹ sau khi khoản thanh toán được xác nhận trên chuỗi.",
     "cryptoRefund": "Tín dụng chưa sử dụng có thể được hoàn về đúng ví đã thanh toán trong vòng 24 giờ, trừ phí nạp tiền.",
     "pending": "Đang chờ xác nhận trên chuỗi. Số dư sẽ tự động cập nhật khi khoản thanh toán được xác nhận, bạn có thể rời khỏi trang này.",

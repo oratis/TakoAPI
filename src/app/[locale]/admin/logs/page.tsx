@@ -33,6 +33,7 @@ const ACTION_BADGE_STYLES: Record<string, string> = {
   reject: "bg-red-50 text-red-700",
   role_change: "bg-purple-50 text-purple-700",
   credit_adjust: "bg-amber-50 text-amber-700",
+  topup_refund: "bg-amber-50 text-amber-700",
 };
 
 const ACTION_LABEL_KEY: Record<string, string> = {
@@ -43,6 +44,7 @@ const ACTION_LABEL_KEY: Record<string, string> = {
   reject: "actionRejectLog",
   role_change: "actionRoleChange",
   credit_adjust: "actionCreditAdjust",
+  topup_refund: "actionTopupRefund",
 };
 
 const TARGET_TYPE_LABEL_KEY: Record<string, string> = {
@@ -50,6 +52,7 @@ const TARGET_TYPE_LABEL_KEY: Record<string, string> = {
   agent: "targetAgent",
   category: "targetCategory",
   user: "targetUser",
+  payment: "targetPayment",
 };
 
 function getActionBadgeStyle(action: string): string {

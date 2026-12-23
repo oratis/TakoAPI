@@ -528,6 +528,7 @@
     "targetAgent": "agent",
     "targetCategory": "catégorie",
     "targetUser": "utilisateur",
+    "targetPayment": "paiement",
     "adminNavLabel": "Sections d'administration",
     "retry": "Réessayer",
     "close": "Fermer",
@@ -576,7 +577,8 @@
     "adjustApply": "Appliquer",
     "adjustInsufficient": "Cet utilisateur n’a pas autant de crédit disponible.",
     "adjustFailed": "L’ajustement n’a pas pu être enregistré. Vous pouvez réessayer sans risque.",
-    "actionCreditAdjust": "ajustement de crédit"
+    "actionCreditAdjust": "ajustement de crédit",
+    "actionTopupRefund": "remboursement de recharge"
   },
   "Auth": {
     "signInTitle": "Se connecter à TakoAPI",
@@ -705,6 +707,7 @@
     "paypal": "PayPal",
     "crypto": "Crypto (USDC)",
     "payCrypto": "Payer en USDC",
+    "fee": "Des frais de recharge de {fee} sont déduits de ce montant. Vous recevez {credit} de crédit.",
     "cryptoHint": "Vous payez depuis votre propre portefeuille sur la page de paiement de Coinbase. Le crédit est ajouté en dollars américains une fois le paiement confirmé sur la blockchain.",
     "cryptoRefund": "Le crédit non utilisé peut être remboursé sur le même portefeuille sous 24 heures, hors frais de recharge.",
     "pending": "En attente de confirmation sur la blockchain. Votre solde se mettra à jour tout seul une fois le paiement confirmé : vous pouvez quitter cette page.",

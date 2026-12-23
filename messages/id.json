@@ -528,6 +528,7 @@
     "targetAgent": "agen",
     "targetCategory": "kategori",
     "targetUser": "pengguna",
+    "targetPayment": "pembayaran",
     "adminNavLabel": "Bagian admin",
     "retry": "Coba lagi",
     "close": "Tutup",
@@ -576,7 +577,8 @@
     "adjustApply": "Terapkan",
     "adjustInsufficient": "Saldo tersedia pengguna tidak sebanyak itu.",
     "adjustFailed": "Penyesuaian tidak dapat disimpan. Aman untuk dicoba lagi.",
-    "actionCreditAdjust": "penyesuaian saldo"
+    "actionCreditAdjust": "penyesuaian saldo",
+    "actionTopupRefund": "pengembalian dana isi ulang"
   },
   "Auth": {
     "signInTitle": "Masuk ke TakoAPI",
@@ -705,6 +707,7 @@
     "paypal": "PayPal",
     "crypto": "Kripto (USDC)",
     "payCrypto": "Bayar dengan USDC",
+    "fee": "Biaya isi ulang sebesar {fee} dipotong dari jumlah ini. Anda menerima kredit {credit}.",
     "cryptoHint": "Anda membayar dari dompet Anda sendiri di halaman pembayaran Coinbase. Kredit ditambahkan dalam dolar AS setelah pembayaran dikonfirmasi di blockchain.",
     "cryptoRefund": "Kredit yang belum dipakai dapat dikembalikan ke dompet yang sama dalam 24 jam, dikurangi biaya isi ulang.",
     "pending": "Menunggu konfirmasi di blockchain. Saldo Anda diperbarui otomatis setelah pembayaran dikonfirmasi, jadi Anda boleh meninggalkan halaman ini.",

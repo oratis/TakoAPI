@@ -528,6 +528,7 @@
     "targetAgent": "智能体",
     "targetCategory": "分类",
     "targetUser": "用户",
+    "targetPayment": "付款",
     "adminNavLabel": "管理分区",
     "retry": "重试",
     "close": "关闭",
@@ -576,7 +577,8 @@
     "adjustApply": "确认调整",
     "adjustInsufficient": "该用户可用余额不足，无法扣减这么多。",
     "adjustFailed": "调整未能保存，可以放心重试。",
-    "actionCreditAdjust": "余额调整"
+    "actionCreditAdjust": "余额调整",
+    "actionTopupRefund": "充值退款"
   },
   "Auth": {
     "signInTitle": "登录 TakoAPI",
@@ -705,6 +707,7 @@
     "paypal": "PayPal",
     "crypto": "加密货币（USDC）",
     "payCrypto": "用 USDC 支付",
+    "fee": "将从中扣除 {fee} 充值手续费，实际到账 {credit}。",
     "cryptoHint": "在 Coinbase 的付款页面用你自己的钱包付款。链上确认后，额度以美元计入余额。",
     "cryptoRefund": "未使用的额度可在 24 小时内原路退回付款钱包，充值手续费不退。",
     "pending": "正在等待链上确认。确认后余额会自动更新，你可以离开本页。",
