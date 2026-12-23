@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { withRequestLog } from "@/lib/requestLog";
 import { paypalConfigured } from "@/lib/paypal";
+import { prisma } from "@/lib/prisma";
 import { captureAndCredit } from "@/lib/topup";
 import { closePaypalOrder } from "@/lib/payments/intents";
 
@@ -35,6 +36,15 @@ export async function GET(req: NextRequest) {
     }
 
     const outcome = await captureAndCredit(orderId, session?.user?.id);
-    return back(outcome === "failed" ? "error" : "success");
+    if (outcome === "pending") {
+      // Paid, but the money has not cleared (an eCheck takes days). The dashboard shows the
+      // state of the payment it is told about.
+      const intent = await prisma.paymentIntent.findUnique({
+        where: { rail_providerRef: { rail: "PAYPAL", providerRef: orderId } },
+        select: { id: true },
+      });
+      return NextResponse.redirect(`${BASE}/dashboard?topup=pending&intent=${intent?.id ?? ""}`);
+    }
+    return back(outcome === "credited" || outcome === "already" ? "success" : "error");
   });
 }

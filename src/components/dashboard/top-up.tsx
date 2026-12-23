@@ -11,15 +11,17 @@ export type TopUpInfo = {
   topUpEnabled: boolean;
   /** Payment methods the server offers this visitor. Missing from an older deploy. */
   topUpRails?: Rail[];
-  cryptoTopUps?: Array<{ id: string; status: string; amountUsd: number }>;
+  /** The latest payments, whatever became of them. */
+  topUps?: Array<{ id: string; rail: "PAYPAL" | "COINBASE_CHECKOUT"; status: string; amountUsd: number }>;
 };
-type Notice = "success" | "error" | "cancel" | "pending" | "limit";
+type Notice = "success" | "error" | "cancel" | "pending" | "pendingPaypal" | "limit";
 
 const MAX_BALANCE = "$2,000";
 
 /** Where a payment stands, in terms of what to tell the buyer. */
-function noticeFor(status: string | undefined): Notice | null {
-  switch (status) {
+function noticeFor(billing: TopUpInfo | null, id: string | null): Notice | null {
+  const payment = billing?.topUps?.find((p) => p.id === id);
+  switch (payment?.status) {
     case undefined:
       return null; // not one of this user's payments
     case "SETTLED":
@@ -29,7 +31,7 @@ function noticeFor(status: string | undefined): Notice | null {
     case "EXPIRED":
       return "error";
     default:
-      return "pending";
+      return payment?.rail === "PAYPAL" ? "pendingPaypal" : "pending";
   }
 }
 
@@ -57,11 +59,8 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
   const fromUrl = searchParams.get("topup");
   const awaited = fromUrl === "pending" ? searchParams.get("intent") : null;
   const notice: string | null =
-    localNotice ??
-    (fromUrl === "pending"
-      ? noticeFor(billing?.cryptoTopUps?.find((p) => p.id === awaited)?.status)
-      : fromUrl);
-  const waiting = notice === "pending";
+    localNotice ?? (fromUrl === "pending" ? noticeFor(billing, awaited) : fromUrl);
+  const waiting = awaited !== null && (notice === "pending" || notice === "pendingPaypal");
 
   // Polls on its own rather than through `onChange`, so that one failed request does not
   // replace the whole panel with an error. Slows down, because a payment that is not
@@ -74,9 +73,8 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
     async function check() {
       if (!document.hidden) {
         const now = await fetchJson<TopUpInfo>("/api/billing").catch(() => null);
-        const status = now?.cryptoTopUps?.find((p) => p.id === awaited)?.status;
         if (stopped) return;
-        if (now && noticeFor(status) !== "pending") return onChange();
+        if (now && noticeFor(now, awaited) !== notice) return onChange();
       }
       delay = Math.min(delay * 1.3, 60_000);
       timer = setTimeout(check, delay);
@@ -85,7 +83,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
       stopped = true;
       clearTimeout(timer);
     };
-  }, [waiting, awaited, onChange]);
+  }, [waiting, notice, awaited, onChange]);
 
   const dismiss = () => {
     setLocalNotice(null);
@@ -129,6 +127,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
     error: td("topUpError"),
     cancel: td("topUpCancel"),
     pending: t("pending"),
+    pendingPaypal: t("pendingPaypal"),
     limit: t("limit", { max: MAX_BALANCE }),
   };
   const labels: Record<Rail, string> = { paypal: t("paypal"), coinbase_checkout: t("crypto") };
@@ -136,6 +135,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
     success: "text-green-700",
     cancel: "text-gray-600",
     pending: "text-amber-800",
+    pendingPaypal: "text-amber-800",
   };
 
   return (
@@ -216,7 +216,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
           <p role="status" className={`text-xs ${colors[notice] ?? "text-red-600"}`}>
             {messages[notice as Notice]}
           </p>
-          <button onClick={dismiss} className="text-xs text-gray-500 hover:text-gray-700 underline">
+          <button onClick={dismiss} className="shrink-0 text-xs text-gray-500 hover:text-gray-700 underline">
             {td("dismiss")}
           </button>
         </div>

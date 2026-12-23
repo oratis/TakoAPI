@@ -1,8 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { captureOrder, getOrder } from "@/lib/paypal";
+import { captureOrder, getOrder, type Capture } from "@/lib/paypal";
 import { applyTopUp } from "@/lib/billing";
-import { logPayment } from "@/lib/payments/log";
+import { closeIntent, reopenIntent } from "@/lib/payments/intents";
+import { errorText, logPayment } from "@/lib/payments/log";
 
 // Platform fee on a top-up, as a percent of the gross amount. 0 = none.
 export function topUpFeePct(): number {
@@ -15,16 +16,19 @@ export function topUpFeeUsd(grossUsd: number): string {
   return (grossUsd * (topUpFeePct() / 100)).toFixed(2);
 }
 
-export type CreditOutcome = "credited" | "already" | "failed";
+export type CreditOutcome =
+  | "credited" // by this call
+  | "already" // by an earlier one
+  | "pending" // PayPal has the payment, but the money has not cleared; the reconciler follows up
+  | "unpaid" // PayPal did not take the money after all, or has sent all of it back
+  | "failed"; // we could not finish, or a human has to look
 
 // Capture an approved PayPal order and credit the buyer's balance — gross as a
 // TOPUP entry plus an optional TOPUP_FEE so the ledger nets to what they keep.
 //
-// The browser-return path, the webhook (which PayPal retries) and the reconciler all
-// call this. PayPal lets one capture through, and `applyTopUp` lets one credit through,
-// so a second call is a no-op ("already"). Attributes to the order's intent; for an order
-// placed before intents existed, to its custom_id (the userId set at creation), falling
-// back to fallbackUserId (the session, on the return path).
+// The browser-return path and the webhook (which PayPal retries) both call this. PayPal
+// lets one capture through, and `applyTopUp` lets one credit through, so a second call is
+// a no-op ("already").
 export async function captureAndCredit(
   orderId: string,
   fallbackUserId?: string | null
@@ -35,82 +39,101 @@ export async function captureAndCredit(
   });
   if (seen) return "already";
 
-  let cap;
+  let capture: Capture | null = null;
+  let problem = "the reply shows no capture";
   try {
-    cap = await captureOrder(orderId);
+    capture = await captureOrder(orderId);
   } catch (err) {
-    // Usually a concurrent return+webhook: PayPal lets only one capture win and answers
-    // the other ORDER_ALREADY_CAPTURED. It is also what we get when the money was taken
-    // earlier but the credit never got written. Either way, if PayPal has the payment,
-    // carry on: applyTopUp decides which caller gets to credit it.
-    cap = await getOrder(orderId).then((order) => order.paid, () => null);
-    if (!cap) {
-      console.error("[topup] capture call failed and nothing was credited", {
-        orderId,
-        err: err instanceof Error ? err.message : String(err),
-      });
-      return "failed";
-    }
+    problem = errorText(err);
   }
-  // Past this point PayPal has (or may have) taken the buyer's money, so every exit
+  // A refusal is usually a concurrent return+webhook: PayPal lets only one capture win and
+  // answers the other ORDER_ALREADY_CAPTURED. It is also what we get when the money was
+  // taken earlier but the credit never got written. Either way, if PayPal has a capture,
+  // carry on with that: applyTopUp decides which caller gets to credit it.
+  capture ??= await getOrder(orderId).then((order) => order.capture, () => null);
+  if (!capture) {
+    console.error("[topup] capture call failed and nothing was credited", { orderId, err: problem });
+    return "failed";
+  }
+
+  const outcome = await creditCapture(orderId, capture, fallbackUserId);
+  if (outcome === "pending" || outcome === "unpaid") {
+    logPayment("INFO", "payment_not_cleared", { rail: "PAYPAL", providerRef: orderId, captureId: capture.captureId, status: capture.status });
+  }
+  return outcome;
+}
+
+/**
+ * Act on what PayPal says about a capture. Credits only one that is COMPLETED. Attributes it
+ * to the order's intent; for an order placed before intents existed, to its custom_id (the
+ * userId set at creation), falling back to fallbackUserId (the session, on the return path).
+ */
+export async function creditCapture(
+  orderId: string,
+  capture: Capture,
+  fallbackUserId?: string | null
+): Promise<CreditOutcome> {
+  const { captureId, status, amountUsd: gross } = capture;
+  // From here on PayPal has (or may have) taken the buyer's money, so every exit
   // that does not credit them is a real discrepancy. These used to be bare
   // `return "failed"`s: no ledger row, no log, nothing to reconcile against.
-  if (cap.status !== "COMPLETED") {
-    // Most likely a PENDING capture (e.g. an eCheck that settles later). We only
-    // subscribe to CHECKOUT.ORDER.APPROVED, so it is the reconciler that finds out.
-    console.error("[topup] captured order is not COMPLETED — buyer not credited", {
-      orderId,
-      captureId: cap.captureId,
-      status: cap.status,
-      amountUsd: cap.amountUsd,
-    });
-    return "failed";
-  }
-
-  const gross = cap.amountUsd;
   if (!(gross > 0)) {
-    console.error("[topup] captured payment has a non-positive amount", {
-      orderId,
-      captureId: cap.captureId,
-      amountUsd: gross,
-    });
+    console.error("[topup] captured payment has a non-positive amount", { orderId, captureId, amountUsd: gross });
     return "failed";
   }
 
   try {
-    const intent = await paypalIntent(orderId, cap.customId || fallbackUserId, gross);
+    // Before looking at the status: the reconciler goes by intents, so without one nobody
+    // would come back for a payment that has yet to clear.
+    const intent = await paypalIntent(orderId, capture.customId || fallbackUserId, gross);
     if (!intent) {
       console.error("[topup] captured payment cannot be attributed to a user", {
         orderId,
-        captureId: cap.captureId,
+        captureId,
         amountUsd: gross,
       });
       return "failed";
     }
-    const wrongAmount = !new Prisma.Decimal(gross).equals(intent.amountUsd);
-    if (wrongAmount || (cap.customId && cap.customId !== intent.userId)) {
+    const mismatch = (reason: string): CreditOutcome => {
       logPayment("ERROR", "payment_mismatch", {
-        reason: wrongAmount ? "amount" : "user",
+        reason,
         rail: "PAYPAL",
         intentId: intent.id,
         providerRef: orderId,
-        captureId: cap.captureId,
+        captureId,
+        captureStatus: status,
         expectedUsd: Number(intent.amountUsd),
         paidUsd: gross,
       });
       return "failed";
+    };
+
+    switch (status) {
+      case "COMPLETED":
+        break;
+      case "PENDING":
+        await reopenIntent(intent.id);
+        return "pending";
+      case "DECLINED":
+      case "FAILED":
+      case "REFUNDED":
+        await closeIntent(intent.id, "FAILED");
+        return "unpaid";
+      default: // PARTIALLY_REFUNDED before we credited it, or something new
+        return mismatch(`capture_${status.toLowerCase()}`);
     }
-    const balance = await applyTopUp(intent.id, {
-      providerRef: orderId,
-      note: `PayPal ${cap.captureId ?? orderId}`,
-    });
+
+    if (!new Prisma.Decimal(gross).equals(intent.amountUsd)) return mismatch("amount");
+    if (capture.customId && capture.customId !== intent.userId) return mismatch("user");
+    const balance = await applyTopUp(intent.id, { providerRef: orderId, note: `PayPal ${captureId}` });
     return balance === null ? "already" : "credited";
   } catch (err) {
-    console.error("[topup] money captured but crediting failed", {
+    console.error("[topup] payment taken but not recorded", {
       orderId,
-      captureId: cap.captureId,
+      captureId,
+      status,
       grossUsd: gross,
-      err: err instanceof Error ? err.message : String(err),
+      err: errorText(err),
     });
     return "failed";
   }

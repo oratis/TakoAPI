@@ -351,7 +351,7 @@ function Dashboard() {
               <tbody>
                 {billing.ledger.map((e) => (
                   <tr key={e.id} className="border-t border-gray-100">
-                    <td className="px-4 py-2 text-gray-600">{ledgerLabel(e.type)}</td>
+                    <td className="px-4 py-2 text-gray-600 whitespace-nowrap">{ledgerLabel(e.type)}</td>
                     <td className="px-4 py-2">
                       <span className={e.amountUsd >= 0 ? "text-green-700" : "text-red-600"}>{fmtUsd(e.amountUsd)}</span>
                     </td>

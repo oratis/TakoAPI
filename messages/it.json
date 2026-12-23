@@ -708,6 +708,7 @@
     "cryptoHint": "Paghi dal tuo wallet sulla pagina di pagamento di Coinbase. Il credito viene aggiunto in dollari statunitensi quando il pagamento è confermato sulla blockchain.",
     "cryptoRefund": "Il credito non utilizzato può essere rimborsato sullo stesso wallet entro 24 ore, al netto della commissione di ricarica.",
     "pending": "In attesa della conferma sulla blockchain. Il saldo si aggiorna da solo quando il pagamento è confermato, quindi puoi lasciare questa pagina.",
+    "pendingPaypal": "PayPal sta ancora elaborando questo pagamento, quindi non serve pagare di nuovo. Il saldo si aggiorna da solo quando il pagamento è completato, il che può richiedere diversi giorni.",
     "limit": "Con questa ricarica il saldo supererebbe {max}, contando i pagamenti ancora in sospeso."
   },
   "Profile": {

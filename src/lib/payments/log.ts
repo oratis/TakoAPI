@@ -4,6 +4,7 @@
 
 export type PaymentEvent =
   | "payment_mismatch" // paid, but not what the intent says: NOT credited, needs a human
+  | "payment_not_cleared" // PayPal has yet to receive the money, or did not get it: not credited
   | "payment_unresolved" // still open long after it should have been decided
   | "payment_webhook_rejected" // bad, stale or unverifiable signature
   | "payment_provider_error"

@@ -708,6 +708,7 @@
     "cryptoHint": "Coinbase'in ödeme sayfasında kendi cüzdanınızdan ödersiniz. Ödeme zincir üzerinde onaylandığında kredi ABD doları olarak eklenir.",
     "cryptoRefund": "Kullanmadığınız kredi, yükleme ücreti düşülerek 24 saat içinde aynı cüzdana iade edilebilir.",
     "pending": "Zincir üzerinde onay bekleniyor. Ödeme onaylandığında bakiyeniz kendiliğinden güncellenir, bu sayfadan ayrılabilirsiniz.",
+    "pendingPaypal": "PayPal bu ödemeyi hâlâ işliyor, yeniden ödeme yapmanız gerekmez. İşlem tamamlandığında bakiyeniz kendiliğinden güncellenir, bu birkaç gün sürebilir.",
     "limit": "Bu yükleme, henüz tamamlanmamış ödemelerle birlikte bakiyenizi {max} üzerine çıkarır."
   },
   "Profile": {

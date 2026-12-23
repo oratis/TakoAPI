@@ -708,6 +708,7 @@
     "cryptoHint": "Vous payez depuis votre propre portefeuille sur la page de paiement de Coinbase. Le crédit est ajouté en dollars américains une fois le paiement confirmé sur la blockchain.",
     "cryptoRefund": "Le crédit non utilisé peut être remboursé sur le même portefeuille sous 24 heures, hors frais de recharge.",
     "pending": "En attente de confirmation sur la blockchain. Votre solde se mettra à jour tout seul une fois le paiement confirmé : vous pouvez quitter cette page.",
+    "pendingPaypal": "PayPal traite encore ce paiement : inutile de payer à nouveau. Votre solde se mettra à jour tout seul une fois le paiement encaissé, ce qui peut prendre plusieurs jours.",
     "limit": "Cette recharge porterait votre solde au-delà de {max}, en comptant les paiements encore en cours."
   },
   "Profile": {

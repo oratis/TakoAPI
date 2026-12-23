@@ -33,8 +33,9 @@ export function coinbaseIsLive(): boolean {
  * response's own `network` "reports `base` in every environment":
  * https://docs.cdp.coinbase.com/coinbase-business/checkout-apis/x402-api-integration
  *
- * It is not necessarily the chain the buyer paid from. The hosted page also takes USDC on
- * several other networks and USDT on Ethereum, and the API does not say which was used.
+ * It is not necessarily the chain or the coin the buyer paid with. The hosted page takes
+ * "USDC or USDT", the refund rules mention Solana payers, and no field says which it was:
+ * https://docs.cdp.coinbase.com/coinbase-business/checkout-apis/accept-x402-payments
  */
 export function settlementNetwork(): string {
   return coinbaseIsLive() ? "eip155:8453" : "eip155:84532";

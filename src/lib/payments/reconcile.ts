@@ -1,7 +1,7 @@
 import type { PaymentIntent } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getOrder, paypalConfigured } from "@/lib/paypal";
-import { captureAndCredit } from "@/lib/topup";
+import { creditCapture } from "@/lib/topup";
 import { CoinbaseError, coinbaseConfigured, getCheckout } from "@/lib/payments/coinbase";
 import { closeIntent, OPEN_STATUSES } from "@/lib/payments/intents";
 import { errorText, logPayment } from "@/lib/payments/log";
@@ -21,7 +21,7 @@ const UNSENT_TTL_MS = 15 * MINUTE;
 /** "The API caller has 6 hours … to redirect your payer" (PayPal Orders v2, `links`). */
 const PAYPAL_ORDER_TTL_MS = 6 * 60 * MINUTE;
 /** A bank payment through PayPal can take a week or more to clear. */
-const PAYPAL_CLEARING_TTL_MS = 14 * 24 * 60 * MINUTE;
+const PAYPAL_CLEARING_OVERDUE_MS = 14 * 24 * 60 * MINUTE;
 /** Checkouts expire after an hour (rails.ts); one still open now is stuck. */
 const CHECKOUT_OVERDUE_MS = 90 * MINUTE;
 const REFUND_OVERDUE_MS = 10 * MINUTE;
@@ -116,12 +116,18 @@ async function reconcileCheckout(intent: PaymentIntent, age: number): Promise<st
 async function reconcilePaypal(intent: PaymentIntent, orderId: string, age: number): Promise<string> {
   if (!paypalConfigured()) return unreachable(intent);
   const order = await getOrder(orderId);
-  // Only credits money PayPal has already taken. An order that is approved but was never
-  // captured is left to lapse: the buyer has not been charged, may have paid some other way
-  // since, and does not expect a charge from a background job.
-  if (order.paid) return captureAndCredit(orderId, intent.userId);
-  const ttl = order.status === "COMPLETED" ? PAYPAL_CLEARING_TTL_MS : PAYPAL_ORDER_TTL_MS;
-  if (order.status === null || order.status === "VOIDED" || age > ttl) {
+  if (order.capture) {
+    const outcome = await creditCapture(orderId, order.capture, intent.userId);
+    // Never given up on: the money may still arrive, and nobody would look again.
+    if (outcome === "pending" && age > PAYPAL_CLEARING_OVERDUE_MS) {
+      logPayment("ERROR", "payment_unresolved", { ...about(intent), ageMinutes: Math.round(age / MINUTE) });
+    }
+    return outcome;
+  }
+  // An order that is approved but was never captured is left to lapse: the buyer has not been
+  // charged, may have paid some other way since, and does not expect a charge from a
+  // background job.
+  if (order.status === null || order.status === "VOIDED" || age > PAYPAL_ORDER_TTL_MS) {
     await closeIntent(intent.id, "EXPIRED");
     return "expired";
   }
