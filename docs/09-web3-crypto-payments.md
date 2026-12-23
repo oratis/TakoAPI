@@ -1,7 +1,7 @@
 # 任务 9：Web3 / 加密货币支付接入方案（2026-12-22）
 
 > 目标：给 TakoAPI **每一个涉及资金的环节**定出加密支付的接法，并说明先后顺序和前置条件。
-> 状态：**2026-12-22 起按本文推荐项施工**，9A–9D 的代码默认全部关闭；9E 等律师结论，9F 按需。§3.1、§3.2 已修复。
+> 状态：**2026-12-22 起按本文推荐项施工**，9A–9D 的代码已完成，加密支付默认全部关闭；9E 等律师结论，9F 按需。§3.1、§3.2 已修复。
 > 上线仍取决于 [§9 决策清单](#9-待决策清单) 的 C1（收款主体）与 C3（首批付费 agent）。
 > 基线：`main` @ `d8613b80`。外部资料查阅于 2026-12-22，链接附在对应位置；标 ⚠️ 的只有二手来源或搜索摘要，没有核对到原文。
 
@@ -287,11 +287,12 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 
 9B 与 9C 互不依赖。若首批付费 agent 的调用方主要是其他 agent，可以先做 9C。
 
-**9B–9D 进度（2026-12-22）**：代码已完成，默认关闭，未部署。其中的 SQL（入账、退款、x402 对账）要在真实 Postgres 上跑过测试才算完成。上线前还需要：
+**9B–9D 进度（2026-12-22）**：代码已完成，默认关闭，未部署。入账、退款、x402 结算和对账的 SQL 都在真实 Postgres 上测过，付款流程用模拟的 PayPal、Coinbase 和 facilitator 跑过端到端。**没有连过真实的 Coinbase、PayPal 沙盒，也没有在测试网结算过真实付款**，见下面的「手工验收」。上线前还需要：
 
 - 依次应用迁移 `016_credit_hold`、`017_payment_rails`、`018_agent_payment_mode`，**再**部署代码。网关、账单页和 PayPal 充值都依赖新表和新列；
 - 用 `scripts/configure-catalog-schedules.py` 建立 `takoapi-payments` 和 `takoapi-x402-reconcile`（见 [06](06-cron-schedule.md)）；
-- 用自己的 Coinbase 账号在沙盒走通付款、过期、退款；在 Base Sepolia 完成一次真实的 x402 付款。本地测试用的是模拟服务，证明不了 Coinbase 一侧的行为。
+- 完成手工验收；
+- 在 PayPal 后台核对旧的电子支票（eCheck）付款：旧版本在钱到账前就入账，新代码不会回头找出它们。
 
 **配置**：密钥进 Secret Manager，其余为普通环境变量。先创建密钥再绑定到服务，绑定不存在的密钥会让部署失败。
 
@@ -305,16 +306,54 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 | `TAKO_CRYPTO_TOPUP_PAUSED` | 停止新的加密充值，已开始的付款和退款照常完成 | 不暂停 |
 | `X402_ENABLED` | x402 总开关 | 关 |
 | `X402_PAY_TO` | 收款地址，使用 Coinbase Business 充值地址 | 不启用 |
-| `X402_NETWORK` | `eip155:84532` 测试 / `eip155:8453` 生产 | **测试网**。生产环境漏设等于用付费 agent 换没有价值的测试币，会记 WARNING |
+| `X402_NETWORK` | `eip155:84532` 测试 / `eip155:8453` 生产 | 本地为测试网；`NODE_ENV=production` 时**不启用**，并记 `x402_config` ERROR |
 | `X402_FACILITATOR_URL` | 测试用 facilitator，主网下拒绝使用 | 有 CDP 密钥用 CDP，否则用公共测试服务 |
 | `X402_BASE_RPC_URL` / `X402_BASE_SEPOLIA_RPC_URL` | 对账读链用的节点 | 公共节点 |
 | `X402_BAZAAR_LISTING` | 允许 facilitator 把端点登记到公开目录 | 不登记 |
 
 测试网开发可以用公共 facilitator `https://x402.org/facilitator`（实测支持 Base Sepolia 的 `exact`），不需要任何账号。
 
-**回滚**：设 `TAKO_CRYPTO_TOPUP_PAUSED=1` 停止新的加密充值，关闭 `X402_ENABLED` 停止 x402。**不要用移除 CDP 凭据的方式停用**，否则已开始的付款无法查证。两个对账任务要继续运行，直到没有未决付款。
+**只开 x402、不开加密充值**：两者共用 `CDP_API_KEY_*`，要同时设 `TAKO_CRYPTO_TOPUP_PAUSED=true`，否则加密充值也会打开。
 
-**监控**：`PENDING` 超过 30 分钟、金额不一致、webhook 验签失败、结算失败率超过 2%，四项告警。
+**回滚**：设 `TAKO_CRYPTO_TOPUP_PAUSED=true` 停止新的加密充值，关闭 `X402_ENABLED` 停止 x402。**不要用移除 CDP 凭据的方式停用**，否则已开始的付款无法查证。两个对账任务要继续运行，直到没有未决付款。
+
+**监控**：按日志里的 `event` 配告警，不要自己按 `PENDING` 时长判断。各种付款的正常时长不同：加密充值最长 1 小时，PayPal 电子支票可达两周，超时与否由代码判断。
+
+| `event` | 含义 | 处理 |
+|---|---|---|
+| `payment_unresolved` | 付款过了应有结果的时间仍未决 | 到服务商后台查这一笔 |
+| `payment_mismatch` | 已收款但与订单不符，**没有入账** | 人工核对后用管理员加额补上，或退款 |
+| `refund_refused` / `refund_unknown` / `refund_unrecorded` | 退款被拒 / 结果未知 / 服务商有我们没记录的退款 | 人工核对 |
+| `payment_webhook_rejected`、`payment_provider_error` | 持续出现说明密钥或配置有误 | 检查 webhook 密钥与 CDP 凭据 |
+| `payment_sandbox_in_production` | 生产环境在用沙盒，测试币会换成真实余额 | 立即移除 `COINBASE_CHECKOUTS_URL` |
+| `x402_config`（ERROR） | x402 已打开但配置不全，没有启用 | 按消息内容补配置 |
+| `x402_verify_unavailable`、`x402_claim_failed` | facilitator 或数据库不可用，付款被拒，买家没有被扣款 | 查服务状态 |
+| `x402_settle_failed` 占 `x402_settled` 的比例超过 2% | 已经调用了 agent，但没收到钱，结果也没有交给买家 | 查 `reason`，必要时关闭 `X402_ENABLED` |
+
+`takoapi-x402-reconcile` 在有付款卡住时返回 500，给调度任务的失败也配一条告警。
+
+**手工验收**（需要自己的账号和测试钱包，密钥只写进本地 `.env`）：
+
+1. **Coinbase 沙盒充值**
+   - 在 CDP Portal 的 **Live** 模式下创建只有 View 权限的 Secret API key；沙盒模式的 key 不能用于 Checkouts。
+   - 设 `CDP_API_KEY_*`、沙盒 `COINBASE_CHECKOUTS_URL` 和任意 `CRON_SECRET`。
+   - 用 [Base Sepolia 测试 USDC](https://portal.cdp.coinbase.com/products/faucet) 充 $5。本地是 http，付完不会自动跳回。
+   - 2 分钟后请求 `GET /api/cron/payments`（带 `Authorization: Bearer $CRON_SECRET`），余额应增加一次；再请求一次，余额不变。
+   - 另建一单不付款，1 小时后对账应变为 `EXPIRED`。
+   - 退款：管理员调用 `POST /api/billing/refund`，正文 `{"intentId":"…","maxUsd":2}`（沙盒单次最多 $2）。
+   - webhook 需要公网 HTTPS 地址，在预发布环境测。
+2. **x402 测试网付款**：不需要 CDP 账号，买家也不需要 ETH。
+   - 设 `X402_ENABLED=true`、`X402_PAY_TO`；用 `next start` 运行时还要设 `X402_NETWORK=eip155:84532`。
+   - 准备一个单价 $0.02–$1.00 的 `PER_CALL` agent，用 `/docs` 里的示例付款。
+   - 应返回 200 和带交易哈希的 `PAYMENT-RESPONSE`，`X402Payment.status` 为 `SETTLED`；同一签名再发一次应返回 409。
+3. **PayPal 沙盒**：各走一次普通付款和电子支票。后者应先显示「仍在处理」，到账后由对账入账。
+
+**已知限制**
+
+- 退款只有管理员接口，没有后台按钮；`intentId` 要到 `PaymentIntent` 表里查。
+- 中文页面不显示加密支付，但页面源码的翻译数据里仍有这些文字。
+- `paymentMode` 为 `UPSTREAM_X402` 的 agent 不由我们收费，设了单价也不生效，要收费须同时改回默认模式。
+- MCP 付费调用会再请求一次自己的网关，负载均衡给这个内部请求标什么国家还没有在线上验证。标成未知时，MCP 上不会提供 x402。
 
 ---
 
