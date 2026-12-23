@@ -45,6 +45,7 @@ const topUp = async (body: object, headers: Record<string, string> = {}) => {
 beforeEach(async () => {
   state.session = { user: { id: "u1" } };
   vi.stubEnv("NODE_ENV", "production");
+  vi.stubEnv("NEXTAUTH_URL", "https://takoapi.test/");
   vi.stubEnv("TAKO_COUNTRY_HEADER", "x-client-region");
   vi.stubEnv("TAKO_CRYPTO_BLOCKED_COUNTRIES", undefined);
   vi.stubEnv("TAKO_CRYPTO_TOPUP_PAUSED", undefined);
@@ -117,6 +118,46 @@ describe("starting a top-up", () => {
     expect(intents.markPending).toHaveBeenCalledWith(INTENT, "ORDER1");
     const order = JSON.parse(String(provider.mock.calls.at(-1)![1]!.body));
     expect(order.purchase_units[0]).toMatchObject({ amount: { currency_code: "USD", value: "10.00" }, custom_id: "u1" });
+  });
+
+  it("returns the buyer to the language they paid from, through either provider", async () => {
+    const sentTo = async (rail: string, locale?: string) => {
+      expect((await topUp({ amountUsd: 10, rail, locale }, { "x-client-region": "SG" })).status).toBe(200);
+      const body = JSON.parse(String(provider.mock.calls.at(-1)![1]!.body));
+      const { return_url, cancel_url } = body.application_context ?? {};
+      return rail === "paypal" ? [return_url, cancel_url] : [body.successRedirectUrl, body.failRedirectUrl];
+    };
+    const api = "https://takoapi.test/api/billing/topup";
+    expect(await sentTo("paypal", "zh")).toEqual([`${api}/return?locale=zh`, `${api}/return?cancel=1&locale=zh`]);
+    expect(await sentTo("coinbase_checkout", "ar")).toEqual([
+      `${api}/coinbase/return?intent=${INTENT}&locale=ar`,
+      `${api}/coinbase/return?intent=${INTENT}&failed=1&locale=ar`,
+    ]);
+    // English, an older page that does not say, and nonsense: the URLs there have always been.
+    for (const locale of ["en", undefined, "xx", "//evil.test"]) {
+      expect(await sentTo("paypal", locale)).toEqual([`${api}/return`, `${api}/return?cancel=1`]);
+      expect(await sentTo("coinbase_checkout", locale)).toEqual([
+        `${api}/coinbase/return?intent=${INTENT}`,
+        `${api}/coinbase/return?intent=${INTENT}&failed=1`,
+      ]);
+    }
+  });
+
+  it("follows the language on the way back, but only to our own pages", async () => {
+    const routes = {
+      "return?cancel=1": (await import("@/app/api/billing/topup/return/route")).GET,
+      "coinbase/return?intent=i1": (await import("@/app/api/billing/topup/coinbase/return/route")).GET,
+    };
+    state.session = null; // decided without asking a provider
+    for (const [path, GET] of Object.entries(routes)) {
+      const shown = path.startsWith("coinbase") ? "?topup=pending&intent=i1" : "?topup=cancel";
+      const goesTo = async (locale: string) =>
+        (await GET(new NextRequest(`http://x/api/billing/topup/${path}${locale}`))).headers.get("location");
+      expect(await goesTo("&locale=zh")).toBe(`https://takoapi.test/zh/dashboard${shown}`);
+      for (const other of ["", "&locale=en", "&locale=xx", "&locale=%2Fevil.test", "&locale=..%2Fzh"]) {
+        expect(await goesTo(other)).toBe(`https://takoapi.test/dashboard${shown}`);
+      }
+    }
   });
 
   it("records the amount in cents, as the provider will report it", async () => {

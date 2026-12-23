@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { fetchJson } from "@/hooks/useAsync";
 import { Link } from "@/i18n/navigation";
@@ -44,6 +44,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
   const t = useTranslations("TopUp");
   const td = useTranslations("Dashboard");
   const tLegal = useTranslations("Legal");
+  const locale = useLocale();
   const searchParams = useSearchParams();
   const rails = billing?.topUpRails ?? (billing?.topUpEnabled ? ["paypal" as const] : []);
 
@@ -115,7 +116,7 @@ export function TopUp({ billing, onChange }: { billing: TopUpInfo | null; onChan
       const res = await fetch("/api/billing/topup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountUsd: gross, rail }),
+        body: JSON.stringify({ amountUsd: gross, rail, locale }),
       });
       const data = (await res.json()) as { approveUrl?: string; code?: string };
       if (res.ok && data.approveUrl) {

@@ -14,6 +14,8 @@ import { availableRails, RAILS, startTopUp } from "@/lib/payments/rails";
 const schema = z.object({
   amountUsd: z.number().min(5).max(500),
   rail: z.enum(RAILS).default("paypal"),
+  /** Language to return the buyer to. Not checked here: an unknown one means English. */
+  locale: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -31,14 +33,14 @@ export async function POST(req: NextRequest) {
 
     const parsed = await parseJson(req, schema);
     if (!parsed.ok) return parsed.response;
-    const { rail, amountUsd } = parsed.data;
+    const { rail, amountUsd, locale } = parsed.data;
     if (!offered.includes(rail)) {
       return rail === "paypal"
         ? jsonError("Top-up is not available yet", 503, "TOPUP_DISABLED")
         : jsonError("This payment method is not available", 403, "RAIL_UNAVAILABLE");
     }
 
-    const started = await startTopUp(rail, userId, amountUsd);
+    const started = await startTopUp(rail, userId, amountUsd, locale);
     if (!started.ok) {
       return started.reason === "balance_limit"
         ? jsonError(
