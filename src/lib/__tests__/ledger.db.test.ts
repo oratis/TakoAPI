@@ -141,9 +141,20 @@ describe.skipIf(!url)("ledger against Postgres", () => {
       ]);
     });
 
-    it("does not report calls paid on-chain, or calls of a deleted user", async () => {
+    it("catches a charge for no call at all", async () => {
       const userId = await newUser();
-      const [onChain, orphan] = [await call(userId, 0.02), await call("deleted-user", 0.02)];
+      const invocationId = `gone-${randomUUID()}`;
+      await prisma.ledgerEntry.create({
+        data: { userId, type: "DEBIT", amountUsd: -0.02, invocationId },
+      });
+      expect(await findings(invocationId)).toEqual([
+        ["billed_vs_debited", { id: invocationId, expected: 0, actual: 0.02 }],
+      ]);
+    });
+
+    it("leaves out calls paid on-chain, unless credit was taken for them too", async () => {
+      const userId = await newUser();
+      const onChain = await call(userId, 0.02);
       await prisma.x402Payment.create({
         data: {
           network: "eip155:84532",
@@ -158,7 +169,29 @@ describe.skipIf(!url)("ledger against Postgres", () => {
         },
       });
       expect(await findings(onChain.id)).toEqual([]);
-      expect(await findings(orphan.id)).toEqual([]);
+      await prisma.ledgerEntry.create({
+        data: { userId, type: "DEBIT", amountUsd: -0.02, invocationId: onChain.id },
+      });
+      expect(await findings(onChain.id)).toEqual([
+        ["billed_vs_debited", { id: onChain.id, expected: 0, actual: 0.02 }],
+      ]);
+    });
+
+    it("does not report calls of a deleted user", async () => {
+      expect(await findings((await call("deleted-user", 0.02)).id)).toEqual([]);
+    });
+
+    it("catches a hold left behind long ago, but not one that has only just expired", async () => {
+      const userId = await newUser();
+      await prisma.creditBalance.create({ data: { userId, heldUsd: 3 } });
+      const hold = (amountUsd: number, minutesAgo: number) =>
+        prisma.creditHold.create({
+          data: { userId, amountUsd, expiresAt: new Date(Date.now() - minutesAgo * 60_000) },
+        });
+      const [recent, old] = [await hold(1, 5), await hold(2, 120)];
+      expect(await findings(userId)).toEqual([]); // the books agree all the same
+      expect(await findings(recent.id)).toEqual([]);
+      expect(await findings(old.id)).toEqual([["stale_holds", { id: old.id, expected: 0, actual: 2 }]]);
     });
   });
 });
