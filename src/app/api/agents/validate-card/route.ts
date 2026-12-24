@@ -25,8 +25,8 @@ export async function POST(req: NextRequest) {
     // Authenticate before rate limiting so the bucket can be keyed on the user.
     // This endpoint fetches a caller-supplied URL, which makes it the most
     // attractive thing here to use as a fetch proxy, and the IP that
-    // `checkRateLimit` would otherwise bucket on comes from a caller-controlled
-    // header (see `extractClientIp`) — i.e. free to rotate. The user id is not.
+    // `checkRateLimit` would otherwise bucket on changes with the network a user
+    // is on. The user id does not.
     const user = await resolveApiUser(req);
     if (!user) return unauthorized();
     logCtx.userId = user.id;

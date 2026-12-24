@@ -22,13 +22,11 @@ export async function POST(req: NextRequest) {
 
   // 5/hour per TARGET ADDRESS. This endpoint mails an address the caller picked, so
   // without a budget it is a free mail bomber pointed at anyone's inbox — and a
-  // per-IP budget is no budget at all here, because extractClientIp reads the first
-  // element of X-Forwarded-For, which the caller writes (Cloud Run appends to that
-  // header rather than replacing it). Rotating it would mint a fresh allowance per
-  // request. Keying on the address the mail would go to cannot be rotated by whoever
-  // is trying to flood it. The address is hashed because the bucket key outlives the
-  // request in RateLimitBucket, and a table of who-requested-a-reset is not something
-  // this endpoint needs to keep.
+  // per-IP budget would not protect that inbox, because whoever sends from several
+  // addresses gets a fresh allowance on each. Keying on the address the mail would go
+  // to cannot be rotated by whoever is trying to flood it. The address is hashed
+  // because the bucket key outlives the request in RateLimitBucket, and a table of
+  // who-requested-a-reset is not something this endpoint needs to keep.
   const rl = await checkRateLimit(req, {
     key: `forgot:${createHash("sha256").update(email.trim().toLowerCase()).digest("hex").slice(0, 16)}`,
     windowMs: 60 * 60 * 1000,

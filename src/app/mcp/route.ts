@@ -7,8 +7,9 @@
 // Endpoint: https://takoapi.com/mcp   ·   register with, e.g.:
 //   claude mcp add --transport http takoapi https://takoapi.com/mcp
 import { NextRequest, NextResponse } from "next/server";
+import { relayClientIp } from "@/lib/clientIp";
 import { cryptoAllowedFrom } from "@/lib/cryptoAvailability";
-import { checkRateLimit, extractClientIp, rateLimitResponse } from "@/lib/ratelimit";
+import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
 import { TOOLS, ToolError, TAKOAPI_ORIGIN, type ToolContext } from "@/lib/mcp/tools";
 import { PAYMENT_META } from "@/lib/mcp/x402";
@@ -47,7 +48,7 @@ function x402Context(req: NextRequest, params?: Record<string, unknown>): ToolCo
   return {
     payment: (params?._meta as Record<string, unknown> | null | undefined)?.[PAYMENT_META],
     callerHeaders: {
-      "x-forwarded-for": extractClientIp(req),
+      ...relayClientIp(req),
       // Overwritten by the proxy if the call goes through it; needed if it does not.
       ...(country ? { [countryHeader]: country } : {}),
     },

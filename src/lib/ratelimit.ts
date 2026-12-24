@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { extractClientIp } from "@/lib/clientIp";
 import { prisma } from "@/lib/prisma";
 
 // Shared fixed-window rate limiter backed by Postgres (RateLimitBucket). A single
@@ -13,35 +14,20 @@ export type RateLimitConfig = {
   windowMs: number; // window length
   max: number; // max requests per window
   /**
-   * Whether to give each client IP its own bucket under `key`. Default true, which
-   * is right for anonymous endpoints where the IP is the only identifier we have.
+   * Whether to give each client address its own bucket under `key`. Default true, which
+   * is right for anonymous endpoints where the address is the only identifier we have.
+   * It is the one our own proxy saw (see `extractClientIp`), not one the caller claims.
    *
-   * Set false when `key` already names an authenticated principal (e.g. `gw:<keyId>`).
-   * The IP is caller-controlled — see `extractClientIp` — so appending it there lets
-   * one API key mint unlimited buckets and makes the limit unenforceable.
+   * Set false when `key` already names who or what the limit protects (an API key, an
+   * account, a mailbox). The caller cannot forge an address but can have several, and
+   * appending it there would give each of them the whole allowance again.
    */
   perIp?: boolean;
 };
 
-/**
- * Best-effort client IP, for coarse anonymous bucketing only.
- *
- * NOT TRUSTWORTHY. Cloud Run / the GCLB *append* the real client address to any
- * inbound X-Forwarded-For, so the first element — the one taken here — is whatever
- * the caller chose to send. Never use this value as an identity, an authorisation
- * input, or evidence; never combine it with a key that already identifies someone.
- */
-export function extractClientIp(req: NextRequest): string {
-  const fwd = req.headers.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0]!.trim();
-  const real = req.headers.get("x-real-ip");
-  if (real) return real;
-  return "anon";
-}
-
 // Best-effort sweep of long-expired buckets, throttled per instance to once a minute.
 // Live buckets are reset in place on each hit, so this only reclaims keys that fell
-// idle (e.g. rotated client IPs). Fire-and-forget; never blocks or fails a request.
+// idle (e.g. addresses that never came back). Fire-and-forget; never blocks or fails a request.
 const CLEAN_INTERVAL_MS = 60_000;
 let lastCleanAt = 0;
 function maybeClean() {

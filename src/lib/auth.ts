@@ -63,11 +63,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // proxy.ts's matcher and NextAuth owns the route, so nothing upstream ever
         // saw these POSTs: password guessing against a known address was free.
         //
-        // `perIp: false` is load-bearing. checkRateLimit otherwise appends
-        // extractClientIp(), which reads the FIRST element of X-Forwarded-For — a
-        // value the caller writes, since Cloud Run appends to that header rather
-        // than replacing it. Bucketing on it would let a single host rotate the
-        // header and mint a fresh budget per request, i.e. no limit at all.
+        // `perIp: false` is load-bearing. checkRateLimit otherwise gives every client
+        // address a bucket of its own, and guessing is easily spread over many
+        // addresses: each would get the full budget against the same account.
         //
         // But a per-account counter is a counter a *stranger* controls: they only
         // need the email address. Refusing on it outright — as this did — hands
