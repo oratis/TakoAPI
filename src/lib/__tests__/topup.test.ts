@@ -14,12 +14,14 @@ vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/billing", () => ({ applyTopUp }));
 
 const json = (body: object, status = 200) => new Response(JSON.stringify(body), { status });
-const captured = (value: string, customId: string | undefined = "u1", status = "COMPLETED") => ({
+const captured = (value: string, customId: string | undefined = "u1", status = "COMPLETED", currency_code = "USD") => ({
   status: "COMPLETED",
-  purchase_units: [{ custom_id: customId, payments: { captures: [{ id: "CAP1", status, amount: { value } }] } }],
+  purchase_units: [{ custom_id: customId, payments: { captures: [{ id: "CAP1", status, amount: { value, currency_code } }] } }],
 });
 let capture: () => Response;
 let lookup: () => Response;
+/** What was done to the intent, other than reopening it ahead of the capture. */
+const changes = () => db.paymentIntent.updateMany.mock.calls.map(([call]) => call).filter((call) => call.where.id);
 const errors = () => vi.mocked(console.error).mock.calls.flat().map(String).join("\n");
 
 beforeEach(() => {
@@ -33,7 +35,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string) =>
     url.endsWith("/token") ? json({ access_token: "t", expires_in: 3600 }) : url.endsWith("/capture") ? capture() : lookup()
   );
-  db.ledgerEntry.findFirst.mockResolvedValue(null);
+  db.ledgerEntry.findFirst.mockReset().mockResolvedValue(null);
+  db.paymentIntent.updateMany.mockReset();
+  applyTopUp.mockReset();
   db.paymentIntent.findUnique.mockResolvedValue({ id: "i1", userId: "u1", amountUsd: new Prisma.Decimal("10") });
   applyTopUp.mockResolvedValue(9.5);
 });
@@ -78,10 +82,9 @@ describe("captureAndCredit", () => {
       answer("PENDING");
       expect(await captureAndCredit("O1")).toBe("pending");
       expect(applyTopUp).not.toHaveBeenCalled();
-      expect(db.paymentIntent.updateMany).toHaveBeenCalledExactlyOnceWith({
-        where: { id: "i1", status: { in: ["EXPIRED", "FAILED"] } },
-        data: { status: "PENDING" },
-      });
+      expect(changes()).toEqual([
+        { where: { id: "i1", status: { in: ["EXPIRED", "FAILED"] } }, data: { status: "PENDING" } },
+      ]);
       expect(errors()).toBe(""); // nothing for anybody to do
     });
 
@@ -90,10 +93,9 @@ describe("captureAndCredit", () => {
         db.paymentIntent.updateMany.mockClear();
         answer(status);
         expect(await captureAndCredit("O1")).toBe("unpaid");
-        expect(db.paymentIntent.updateMany).toHaveBeenCalledExactlyOnceWith({
-          where: { id: "i1", status: { in: ["CREATED", "PENDING"] } },
-          data: { status: "FAILED" },
-        });
+        expect(changes()).toEqual([
+          { where: { id: "i1", status: { in: ["CREATED", "PENDING"] } }, data: { status: "FAILED" } },
+        ]);
       }
       expect(applyTopUp).not.toHaveBeenCalled();
     });
@@ -104,13 +106,13 @@ describe("captureAndCredit", () => {
         expect(await captureAndCredit("O1")).toBe("failed");
       }
       expect(applyTopUp).not.toHaveBeenCalled();
-      expect(db.paymentIntent.updateMany).not.toHaveBeenCalled();
+      expect(changes()).toEqual([]);
       expect(errors().match(/"severity":"ERROR"[^\n]*payment_mismatch/g)).toHaveLength(2);
     });
   });
 
   it("credits a payment once it has cleared", async () => {
-    const cleared = { status: "COMPLETED", captureId: "CAP1", amountUsd: 10, customId: "u1" };
+    const cleared = { status: "COMPLETED", captureId: "CAP1", amountUsd: 10, currency: "USD", customId: "u1" };
     expect(await creditCapture("O1", { ...cleared, status: "PENDING" })).toBe("pending");
     expect(await creditCapture("O1", cleared)).toBe("credited");
     expect(applyTopUp).toHaveBeenCalledExactlyOnceWith("i1", { providerRef: "O1", note: "PayPal CAP1" });
@@ -130,6 +132,31 @@ describe("captureAndCredit", () => {
     capture = () => json(captured("10.00", "u1", "PENDING"), 201);
     expect(await captureAndCredit("O1")).toBe("pending");
     expect(db.paymentIntent.upsert.mock.calls[0][0].create).toMatchObject({ providerRef: "O1", status: "PENDING" });
+  });
+
+  it("does not take a sum in another currency for dollars, not even for an order without an intent", async () => {
+    db.paymentIntent.findUnique.mockResolvedValue(null);
+    capture = () => json(captured("500", "u1", "COMPLETED", "JPY"), 201);
+    expect(await captureAndCredit("O1", "u1")).toBe("failed");
+    expect(db.paymentIntent.upsert).not.toHaveBeenCalled();
+    expect(applyTopUp).not.toHaveBeenCalled();
+    expect(errors()).toMatch(/payment_mismatch.*"reason":"currency"/);
+  });
+
+  it("does not credit again what the previous revision credited during a rollback", async () => {
+    const cleared = { status: "COMPLETED", captureId: "CAP1", amountUsd: 10, currency: "USD", customId: "u1" };
+    db.ledgerEntry.findFirst.mockResolvedValue({ id: "l1" });
+    expect(await creditCapture("O1", cleared)).toBe("already");
+    expect(applyTopUp).not.toHaveBeenCalled();
+    expect(changes()).toMatchObject([{ where: { id: "i1" }, data: { status: "SETTLED" } }]);
+  });
+
+  it("does not take the money when the intent cannot be written", async () => {
+    const taken = vi.fn(() => json(captured("10.00"), 201));
+    capture = taken;
+    db.paymentIntent.updateMany.mockRejectedValue(new Error("permission denied for table PaymentIntent"));
+    await expect(captureAndCredit("O1")).rejects.toThrow("permission denied");
+    expect(taken).not.toHaveBeenCalled();
   });
 
   it("does not credit an amount or a user that differs from the intent", async () => {

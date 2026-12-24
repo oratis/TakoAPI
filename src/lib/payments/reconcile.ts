@@ -20,6 +20,8 @@ const MIN_AGE_MS = 2 * MINUTE;
 const UNSENT_TTL_MS = 15 * MINUTE;
 /** "The API caller has 6 hours … to redirect your payer" (PayPal Orders v2, `links`). */
 const PAYPAL_ORDER_TTL_MS = 6 * 60 * MINUTE;
+/** Well past the point where an order nobody paid has been closed, if we run at all. */
+const PAYPAL_UNPAID_GONE_MS = 2 * PAYPAL_ORDER_TTL_MS;
 /** A bank payment through PayPal can take a week or more to clear. */
 const PAYPAL_CLEARING_OVERDUE_MS = 14 * 24 * 60 * MINUTE;
 /** Checkouts expire after an hour (rails.ts); one still open now is stuck. */
@@ -123,6 +125,17 @@ async function reconcilePaypal(intent: PaymentIntent, orderId: string, age: numb
       logPayment("ERROR", "payment_unresolved", { ...about(intent), ageMinutes: Math.round(age / MINUTE) });
     }
     return outcome;
+  }
+  if (order.status === null && age > PAYPAL_UNPAID_GONE_MS) {
+    // Still open at this age means that a capture was under way when we last looked. PayPal
+    // not knowing the order now points at changed credentials. Said once, since it is closed
+    // below; a payment that arrives after all still settles.
+    logPayment("ERROR", "payment_unresolved", {
+      reason: "order_gone",
+      ...about(intent),
+      userId: intent.userId,
+      ageMinutes: Math.round(age / MINUTE),
+    });
   }
   // An order that is approved but was never captured is left to lapse: the buyer has not been
   // charged, may have paid some other way since, and does not expect a charge from a

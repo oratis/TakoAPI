@@ -49,5 +49,5 @@ export async function POST(req: NextRequest) {
       { status: result.status.toLowerCase(), refundedUsd: result.refundedUsd },
       { headers: NO_STORE_HEADERS }
     );
-  });
+  }, { recheckRole: true });
 }

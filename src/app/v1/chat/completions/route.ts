@@ -536,6 +536,11 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
       const state = obj(result?.status)?.state;
       if (typeof state === "string") taskState = state;
       replyText = extractText(result);
+      // A completion is its text; a task that was only accepted has none, and nothing here to
+      // follow it up with. An on-chain payment cannot be given back, so do not take one.
+      if (ctx.payment && !replyText && isBillableOutcome({ status, errorCode, taskState })) {
+        errorCode = "UPSTREAM_EMPTY_REPLY";
+      }
     }
   } catch {
     errorCode = "UPSTREAM_UNREACHABLE";

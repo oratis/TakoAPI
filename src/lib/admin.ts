@@ -70,12 +70,21 @@ export function forbidden() {
 export async function withAdmin(
   req: NextRequest,
   path: string,
-  handler: (admin: AdminUser, logCtx: { userId?: string | null }) => Promise<NextResponse>
+  handler: (admin: AdminUser, logCtx: { userId?: string | null }) => Promise<NextResponse>,
+  /**
+   * Set for routes that move money. The role in a session is the one from signing in, and
+   * stays there after it has been taken away; this asks the database instead.
+   */
+  { recheckRole = false } = {}
 ): Promise<NextResponse> {
   return withRequestLog(req, path, async (logCtx) => {
     const r = await resolveAdmin(req);
     if (!r.ok) return r.reason === "anonymous" ? unauthorized() : forbidden();
     logCtx.userId = r.admin.id;
+    if (recheckRole) {
+      const now = await prisma.user.findUnique({ where: { id: r.admin.id }, select: { role: true } });
+      if (now?.role !== "admin") return forbidden();
+    }
     return handler(r.admin, logCtx);
   });
 }

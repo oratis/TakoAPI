@@ -492,6 +492,8 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
       expect((await ask()).status).toBe(403);
       state.session = null;
       expect((await ask()).status).toBe(401);
+      signIn(userId, "admin"); // a session from before the role was taken away
+      expect((await ask()).status).toBe(403);
       expect(mock.refundsSent(checkoutId)).toEqual([]);
       await refund(intentId, { address: "0xattacker", maxUsd: 1 });
       expect(mock.requests.find((r) => r.op === "refund")!.body).toEqual({
@@ -625,13 +627,13 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
     // PayPal captures an order once and answers every other attempt with 422. The order reads
     // COMPLETED from then on, whatever became of the money: that is the capture's own status.
     const paypal = (userId: string, captured: string | null = null, onCapture = "COMPLETED") => {
-      const order = { captured };
+      const order = { captured, gone: false };
       const json = (body: object, http = 200) => new Response(JSON.stringify(body), { status: http });
       const body = () => ({
         status: order.captured ? "COMPLETED" : "APPROVED",
         purchase_units: [{
           custom_id: userId,
-          payments: { captures: order.captured ? [{ id: "CAP", status: order.captured, amount: { value: "25.00" } }] : [] },
+          payments: { captures: order.captured ? [{ id: "CAP", status: order.captured, amount: { value: "25.00", currency_code: "USD" } }] : [] },
         }],
       });
       const captures = vi.fn();
@@ -641,7 +643,7 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
       vi.stubGlobal("fetch", async (target: string) => {
         if (target.endsWith("/token")) return json({ access_token: "t", expires_in: 3600 });
         if (target.endsWith("/verify-webhook-signature")) return json({ verification_status: "SUCCESS" });
-        if (!target.endsWith("/capture")) return json(body());
+        if (!target.endsWith("/capture")) return order.gone ? json({ name: "RESOURCE_NOT_FOUND" }, 404) : json(body());
         if (order.captured) return json({ name: "UNPROCESSABLE_ENTITY" }, 422);
         captures();
         order.captured = onCapture;
@@ -760,6 +762,47 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
       await reconcile();
       expect(await intentOf(later)).toMatchObject({ status: "FAILED" });
       expect(await ledger(userId)).toEqual([]);
+    });
+
+    it("does not credit twice what the previous revision credited during a rollback", async () => {
+      const userId = await newUser();
+      const orderId = `${tag}-rollback`;
+      const id = await newOrder(userId, orderId, 60);
+      // As the code before intents did it: the ledger and the balance, and no word to the intent.
+      await prisma.ledgerEntry.create({ data: { userId, type: "TOPUP", amountUsd: 25, providerRef: orderId } });
+      await prisma.creditBalance.create({ data: { userId, balanceUsd: 25 } });
+      paypal(userId, "COMPLETED");
+      await Promise.all([reconcile(), reconcile(), paypalReturn(userId, orderId)]);
+      expect(await balance(userId)).toBe(25);
+      expect(await ledger(userId)).toEqual([["TOPUP", 25]]);
+      expect(await intentOf(id)).toMatchObject({ status: "SETTLED" });
+    });
+
+    it("says so when an order it was still waiting for is gone, and is quiet about unpaid ones", async () => {
+      const userId = await newUser();
+      const [unpaid, waiting] = [await newOrder(userId, `${tag}-unpaid`, 370), await newOrder(userId, `${tag}-gone`, 3 * 24 * 60)];
+      paypal(userId).order.gone = true;
+      await reconcile();
+      expect(await intentOf(unpaid)).toMatchObject({ status: "EXPIRED" });
+      expect(await intentOf(waiting)).toMatchObject({ status: "EXPIRED" });
+      expect(events("payment_unresolved")).toMatchObject([{ severity: "ERROR", reason: "order_gone", intentId: waiting }]);
+    });
+
+    it("reopens an order that was called off before it takes the money for it", async () => {
+      const userId = await newUser();
+      const orderId = `${tag}-second-thoughts`;
+      const id = await newOrder(userId, orderId);
+      await intents.closePaypalOrder(orderId, userId);
+      const { captures } = paypal(userId);
+      let atCapture: string | undefined;
+      const answer = globalThis.fetch;
+      vi.stubGlobal("fetch", async (target: string) => {
+        if (target.endsWith("/capture")) atCapture = (await intentOf(id)).status;
+        return answer(target);
+      });
+      expect(await captureAndCredit(orderId, userId)).toBe("credited");
+      expect(captures).toHaveBeenCalledTimes(1);
+      expect(atCapture).toBe("PENDING"); // so that a crash right here would be followed up
     });
 
     it("counts a payment that takes days towards the limit, but not one nobody follows up", async () => {

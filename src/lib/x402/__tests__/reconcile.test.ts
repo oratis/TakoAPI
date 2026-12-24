@@ -87,7 +87,7 @@ describe("reconcilePayments", () => {
       payment("PENDING", { id: "good" }),
     ]);
     const summary = await reconcilePayments(async (network) => {
-      if (!network.testnet) throw new Error("node down");
+      if (!network.testnet) throw new Error("node down\n\nURL: https://rpc.example/v2/s3cret-key");
       let first = true;
       return async () => {
         if (first) {

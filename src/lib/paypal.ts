@@ -85,6 +85,8 @@ export type Capture = {
   status: string;
   captureId: string;
   amountUsd: number;
+  /** Orders of ours are in USD; one of another product under the same PayPal app need not be. */
+  currency: string | null;
   /** The userId we set when creating the order. */
   customId: string | null;
 };
@@ -94,7 +96,7 @@ type OrderBody = {
   purchase_units?: Array<{
     custom_id?: string;
     payments?: {
-      captures?: Array<{ id: string; status?: string; custom_id?: string; amount: { value: string } }>;
+      captures?: Array<{ id: string; status?: string; custom_id?: string; amount: { value: string; currency_code?: string } }>;
     };
   }>;
 };
@@ -113,6 +115,7 @@ function captureOf(order: OrderBody): Capture | null {
     status: cap.status,
     captureId: cap.id,
     amountUsd: Number(cap.amount.value),
+    currency: cap.amount.currency_code ?? null,
     customId: cap.custom_id ?? unit?.custom_id ?? null,
   };
 }

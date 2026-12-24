@@ -222,6 +222,7 @@ describe.each(routes)("$name", ({ call, send, resource }) => {
   it.each([
     ["refused", "insufficient_funds"],
     ["reverted", "settle_exact_failed_onchain"],
+    ["not-our-account", "facilitator_refused_402"],
   ] as const)("withholds the answer when settlement is %s", async (mode, reason) => {
     const header = await sign();
     facilitator.current.settleModes = [mode];
@@ -403,11 +404,12 @@ describe.each(routes)("$name", ({ call, send, resource }) => {
   it("limits by IP before anything else, and by payer once the payer is proven", async () => {
     const header = await sign();
     stubs.limit.mockReset().mockImplementation(async (_req, { key }: { key: string }) =>
-      key === "x402-ip" ? { ok: true } : { ok: false, retryAfterMs: 5_000 }
+      key.startsWith("x402-payer:") ? { ok: false, retryAfterMs: 5_000 } : { ok: true }
     );
     expect((await call({ "payment-signature": header })).status).toBe(429);
     expect(stubs.limit.mock.calls.map(([, config]) => [config.key, config.perIp])).toEqual([
       ["x402-ip", undefined],
+      ["x402-verify", false],
       [`x402-payer:${buyer.address.toLowerCase()}`, false],
     ]);
     expect(facilitator.current.calls.verify).toBe(1);
@@ -416,6 +418,30 @@ describe.each(routes)("$name", ({ call, send, resource }) => {
     stubs.limit.mockReset().mockResolvedValue({ ok: false, retryAfterMs: 5_000 });
     expect((await call({ "payment-signature": header })).status).toBe(429);
     expect(facilitator.current.calls.verify).toBe(1);
+  });
+
+  it("checks no more payments with the facilitator than its limit allows", async () => {
+    const header = await sign();
+    stubs.limit.mockReset().mockImplementation(async (_req, { key }: { key: string }) =>
+      key === "x402-verify" ? { ok: false, retryAfterMs: 5_000 } : { ok: true }
+    );
+    const res = await call({ "payment-signature": header });
+    expect([res.status, res.headers.get("retry-after")]).toEqual([429, "5"]);
+    expect(facilitator.current.calls.verify).toBe(0);
+    expect(db.payments).toEqual([]);
+  });
+
+  it("stops running the agent for an address that does not pay", async () => {
+    facilitator.current.settleModes = ["refused"];
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) statuses.push((await call({ "payment-signature": await sign() })).status);
+    expect(statuses).toEqual([402, 402, 402, 402, 402, 429, 429]);
+    expect(agentCalls).toHaveBeenCalledTimes(5);
+    expect(db.payments).toHaveLength(5);
+
+    buyer = newBuyer(); // somebody else is not affected
+    facilitator.current.settleModes = ["ok"];
+    expect((await call({ "payment-signature": await sign() })).status).toBe(200);
   });
 
   it("records the account of a caller who sends a key as well, and leaves their credit alone", async () => {
@@ -518,4 +544,22 @@ describe("streaming", () => {
     vi.stubEnv("X402_ENABLED", undefined);
     expect((await call()).status).toBe(401);
   });
+});
+
+it("does not settle a completion without text, but does settle an accepted task on the A2A route", async () => {
+  agentCalls.mockImplementation(async () =>
+    Response.json({ jsonrpc: "2.0", id: 1, result: { kind: "task", id: "t1", status: { state: "working" } } })
+  );
+  const [a2a, openai] = routes;
+  const pay = async (route: (typeof routes)[number]) =>
+    route.call({ "payment-signature": paymentHeader(await buyer.pay(await route.call())) });
+
+  expect((await pay(openai)).status).toBe(502);
+  expect(facilitator.current.calls.settle).toBe(0);
+  expect(payment()).toMatchObject({ status: "VOID" });
+  expect(db.invocations[0]).toMatchObject({ billedUsd: null, errorCode: "UPSTREAM_EMPTY_REPLY" });
+
+  // There the caller gets the task and its id, and can ask for the result later.
+  expect((await pay(a2a)).status).toBe(200);
+  expect(db.payments[1]).toMatchObject({ status: "SETTLED" });
 });

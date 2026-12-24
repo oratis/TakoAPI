@@ -78,6 +78,29 @@ export async function reopenIntent(id: string): Promise<void> {
   });
 }
 
+/**
+ * The same for a PayPal order that is about to be captured. Before and not after: if the
+ * instance dies between taking the money and crediting it, only an open intent is looked at
+ * again. It also means that a table we cannot write to stops us before the buyer has paid.
+ */
+export async function reopenPaypalOrder(orderId: string): Promise<void> {
+  await prisma.paymentIntent.updateMany({
+    where: { rail: "PAYPAL", providerRef: orderId, status: { in: ["EXPIRED", "FAILED"] } },
+    data: { status: "PENDING" },
+  });
+}
+
+/**
+ * Settle an intent whose payment is in the ledger already. Only a revision from before
+ * intents does that: it credits the order and leaves the intent open.
+ */
+export async function settleCredited(id: string): Promise<void> {
+  await prisma.paymentIntent.updateMany({
+    where: { id, status: { in: [...OPEN_STATUSES, "EXPIRED", "FAILED"] } },
+    data: { status: "SETTLED", settledAt: new Date() },
+  });
+}
+
 /** The buyer backed out on PayPal's page. If they go back and pay after all, it still settles. */
 export async function closePaypalOrder(orderId: string, userId: string): Promise<void> {
   await prisma.paymentIntent.updateMany({

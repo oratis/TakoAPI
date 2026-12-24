@@ -151,7 +151,8 @@ export async function reconcilePayments(
       if (!network) throw new Error("unsupported network");
       read = await readerFor(network);
     } catch (err) {
-      summary.errors.push(`${id}: ${err instanceof Error ? err.message : String(err)}`);
+      // The first line only: further down viem names the URL, which may contain a key.
+      summary.errors.push(`${id}: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
       continue;
     }
     for (const payment of payments.filter((p) => p.network === id)) {

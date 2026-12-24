@@ -107,6 +107,19 @@ describe.skipIf(!url)("x402 against Postgres", () => {
     expect(await callsCount()).toBe(before + 1);
   }, 30_000);
 
+  it("runs the agent at most five times for a wallet that sends twenty payments at once", async () => {
+    const buyer = newBuyer();
+    const offer = await call();
+    const headers = await Promise.all(
+      Array.from({ length: 20 }, async () => ({ "payment-signature": paymentHeader(await buyer.pay(offer.clone())) }))
+    );
+    facilitator.settleModes = ["refused"];
+    const answers = await Promise.all(headers.map((h) => call(h)));
+    expect(answers.map((r) => r.status).sort()).toEqual([...Array(5).fill(402), ...Array(15).fill(429)]);
+    expect(agentCalls).toHaveBeenCalledTimes(5);
+    expect(await paymentsOf(buyer.address.toLowerCase())).toHaveLength(5);
+  }, 30_000);
+
   it("serves twenty different payments at once, on two connections", async () => {
     const buyers = await Promise.all(Array.from({ length: 20 }, signed));
     const answers = await Promise.all(buyers.map(({ header }) => call(header)));

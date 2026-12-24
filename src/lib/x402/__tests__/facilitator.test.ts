@@ -76,6 +76,21 @@ describe("requests to CDP", () => {
     expect(await verifyPayment(x402Config()!, payload, requirements, "0xpayer")).toMatchObject({ ok: false, kind: "unavailable" });
   });
 
+  // The bodies are CDP's error format, which is not x402's: no `success`, no `errorReason`.
+  it.each([401, 402, 429])("that settle nothing with a %d are not taken for a payment that may have been made", async (status) => {
+    vi.stubGlobal("fetch", async () => Response.json({ errorType: "payment_method_required", errorMessage: "no" }, { status }));
+    expect(await settlePayment(x402Config()!, payload, requirements)).toEqual({
+      status: "FAILED",
+      reason: `facilitator_refused_${status}`,
+      txHash: null,
+    });
+  });
+
+  it.each([408, 409, 500, 502, 504])("that are answered with a bare %d may have been carried out", async (status) => {
+    vi.stubGlobal("fetch", async () => new Response("proxy error", { status }));
+    expect(await settlePayment(x402Config()!, payload, requirements)).toMatchObject({ status: "PENDING" });
+  });
+
   it("do not accept a signature that was checked for a different payer", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ isValid: true, payer: "0xSomeoneElse" }));
     expect(await verifyPayment(x402Config()!, payload, requirements, "0xpayer")).toMatchObject({ ok: false, kind: "invalid" });

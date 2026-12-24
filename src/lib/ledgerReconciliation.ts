@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 const SAMPLE = 20;
 /** Far beyond the longest a live call can take to settle once its hold has expired. */
 const STALE_HOLD_HOURS = 1;
+/** Two daily runs. An old hold is reported and not repeated for ever, or it would drown out the rest. */
+const STALE_HOLD_REPORTED_HOURS = 49;
 
 type Finding = { id: string; expected: number; actual: number };
 export type LedgerCheck = { name: string; count: number; sample: Finding[] };
@@ -75,6 +77,7 @@ export async function reconcileLedger(): Promise<LedgerCheck[]> {
     SELECT "id", 0 AS "expected", "amountUsd" AS "actual", COUNT(*) OVER () AS "count"
     FROM "CreditHold"
     WHERE "expiresAt" < now() - ${STALE_HOLD_HOURS}::int * interval '1 hour'
+      AND "expiresAt" > now() - ${STALE_HOLD_REPORTED_HOURS}::int * interval '1 hour'
     ORDER BY "expiresAt"
     LIMIT ${SAMPLE}`;
 

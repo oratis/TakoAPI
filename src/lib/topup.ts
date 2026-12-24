@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { captureOrder, getOrder, type Capture } from "@/lib/paypal";
 import { applyTopUp } from "@/lib/billing";
-import { closeIntent, reopenIntent } from "@/lib/payments/intents";
+import { closeIntent, reopenIntent, reopenPaypalOrder, settleCredited } from "@/lib/payments/intents";
 import { errorText, logPayment } from "@/lib/payments/log";
 import { feeOn } from "@/lib/topUpFee";
 
@@ -34,11 +34,8 @@ export async function captureAndCredit(
   orderId: string,
   fallbackUserId?: string | null
 ): Promise<CreditOutcome> {
-  const seen = await prisma.ledgerEntry.findFirst({
-    where: { type: "TOPUP", providerRef: orderId },
-    select: { id: true },
-  });
-  if (seen) return "already";
+  if (await inLedger(orderId)) return "already";
+  await reopenPaypalOrder(orderId);
 
   let capture: Capture | null = null;
   let problem = "the reply shows no capture";
@@ -64,6 +61,14 @@ export async function captureAndCredit(
   return outcome;
 }
 
+async function inLedger(orderId: string): Promise<boolean> {
+  const entry = await prisma.ledgerEntry.findFirst({
+    where: { type: "TOPUP", providerRef: orderId },
+    select: { id: true },
+  });
+  return entry !== null;
+}
+
 /**
  * Act on what PayPal says about a capture. Credits only one that is COMPLETED. Attributes it
  * to the order's intent; for an order placed before intents existed, to its custom_id (the
@@ -80,6 +85,19 @@ export async function creditCapture(
   // `return "failed"`s: no ledger row, no log, nothing to reconcile against.
   if (!(gross > 0)) {
     console.error("[topup] captured payment has a non-positive amount", { orderId, captureId, amountUsd: gross });
+    return "failed";
+  }
+  // Before an intent is made up from the bare number: 500 yen are not 500 dollars.
+  if (capture.currency !== "USD") {
+    logPayment("ERROR", "payment_mismatch", {
+      reason: "currency",
+      rail: "PAYPAL",
+      providerRef: orderId,
+      captureId,
+      captureStatus: status,
+      paid: gross,
+      currency: capture.currency,
+    });
     return "failed";
   }
 
@@ -126,6 +144,12 @@ export async function creditCapture(
 
     if (!new Prisma.Decimal(gross).equals(intent.amountUsd)) return mismatch("amount");
     if (capture.customId && capture.customId !== intent.userId) return mismatch("user");
+    // The intent alone does not tell: during a rollback the previous revision captures and
+    // credits orders without knowing about intents, and crediting this one would pay twice.
+    if (await inLedger(orderId)) {
+      await settleCredited(intent.id);
+      return "already";
+    }
     const balance = await applyTopUp(intent.id, { providerRef: orderId, note: `PayPal ${captureId}` });
     return balance === null ? "already" : "credited";
   } catch (err) {

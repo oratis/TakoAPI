@@ -91,6 +91,7 @@ export type SettleMode =
   | "ok"
   | "pending" // sent, no confirmation: HTTP 500 with a transaction, as CDP answers it
   | "refused" // the wallet was emptied between verify and settle
+  | "not-our-account" // CDP turns us away before it looks at the payment, in a format of its own
   | "reverted"
   | "resent" // lost track of what it sent and sent another, which reverts: the nonce is spent
   | "hang" // no answer at all
@@ -137,6 +138,8 @@ export class MockFacilitator {
     switch (mode) {
       case "refused":
         return failed("insufficient_funds", 400);
+      case "not-our-account":
+        return Response.json({ errorType: "payment_method_required", errorMessage: "Add one" }, { status: 402 });
       case "reverted":
         return failed("settle_exact_failed_onchain", 400, tx);
       case "resent":

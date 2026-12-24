@@ -126,6 +126,16 @@ export function classifySettlement(raw: RawSettlement): SettleOutcome {
   return { status: inconclusive ? "PENDING" : "FAILED", reason, txHash };
 }
 
+/**
+ * The status with which the facilitator turned the request away, or null when its answer
+ * leaves room for the payment having been sent. It answers in x402's own format once it has
+ * looked at a payment; an HTTP error in any other shape (no credentials, a quota used up, a
+ * payment method missing from our account) means that it never did. The SDK reports those as
+ * plain errors, so the status has to be read from the text.
+ */
+const NEVER_LOOKED_AT = /^Facilitator settle failed \((400|401|402|403|404|422|429)\)/;
+export const refusedByFacilitator = (reason: string) => reason.startsWith("facilitator_refused_");
+
 async function settleOnce(config: X402Config, payload: PaymentPayload, requirements: PaymentRequirements): Promise<SettleOutcome> {
   try {
     return classifySettlement(await client(config.facilitator, SETTLE_TIMEOUT_MS).settle(payload, requirements));
@@ -133,6 +143,11 @@ async function settleOnce(config: X402Config, payload: PaymentPayload, requireme
     const error = err as { errorReason?: unknown; transaction?: string; statusCode?: number };
     if (typeof error.errorReason === "string") {
       return classifySettlement({ ...error, errorReason: error.errorReason, success: false });
+    }
+    const turnedAway = NEVER_LOOKED_AT.exec(errorText(err))?.[1];
+    if (turnedAway) {
+      console.error("[x402] settle call was refused", { err: errorText(err) });
+      return { status: "FAILED", reason: `facilitator_refused_${turnedAway}`, txHash: null };
     }
     // A timeout, a dropped connection, an unreadable answer: the request may have arrived.
     console.error("[x402] settle call gave no answer", { err: errorText(err) });

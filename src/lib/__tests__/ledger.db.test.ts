@@ -183,14 +183,15 @@ describe.skipIf(!url)("ledger against Postgres", () => {
 
     it("catches a hold left behind long ago, but not one that has only just expired", async () => {
       const userId = await newUser();
-      await prisma.creditBalance.create({ data: { userId, heldUsd: 3 } });
+      await prisma.creditBalance.create({ data: { userId, heldUsd: 7 } });
       const hold = (amountUsd: number, minutesAgo: number) =>
         prisma.creditHold.create({
           data: { userId, amountUsd, expiresAt: new Date(Date.now() - minutesAgo * 60_000) },
         });
-      const [recent, old] = [await hold(1, 5), await hold(2, 120)];
+      const [recent, old, reported] = [await hold(1, 5), await hold(2, 120), await hold(4, 50 * 60)];
       expect(await findings(userId)).toEqual([]); // the books agree all the same
       expect(await findings(recent.id)).toEqual([]);
+      expect(await findings(reported.id)).toEqual([]); // twice already
       expect(await findings(old.id)).toEqual([["stale_holds", { id: old.id, expected: 0, actual: 2 }]]);
     });
   });

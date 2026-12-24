@@ -33,26 +33,24 @@ const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
 
 type Frame = { rpcError: boolean; state: string | null };
 
-const NOTHING: Frame = { rpcError: false, state: null };
-
-function readFrame(raw: string): Frame {
+/** Null for a frame that carries no JSON-RPC envelope: a heartbeat, or one that is not JSON. */
+function readFrame(raw: string): Frame | null {
   const data = raw
     .split(/\r\n|\n|\r/)
     .filter((l) => l.startsWith("data:"))
     .map((l) => l.slice(5).trim())
     .join("");
-  if (!data || data === "[DONE]") return NOTHING;
+  if (!data || data === "[DONE]") return null;
   try {
     const envelope = JSON.parse(data);
-    if (!envelope || typeof envelope !== "object") return NOTHING;
+    if (!envelope || typeof envelope !== "object") return null;
     const state = envelope.result?.status?.state;
     return {
       rpcError: "error" in envelope && !("result" in envelope),
       state: typeof state === "string" ? state : null,
     };
   } catch {
-    // A partial or non-JSON frame says nothing either way.
-    return NOTHING;
+    return null;
   }
 }
 
@@ -132,6 +130,11 @@ export async function POST(
   const relay = paymentRelay(agent, req.headers);
   const whole = relay.open ? messageBodySchema.safeParse(body) : null;
   const message = whole?.success ? buildMessage(whole.data) : null;
+
+  // As on the message route: do not call the agent, and charge for it, without a question.
+  if (!message && !text.trim()) {
+    return Response.json({ error: "Empty message", detail: 'Send { "text": "..." } with content.' }, { status: 400 });
+  }
 
   const rpc = {
     jsonrpc: "2.0",
@@ -295,8 +298,8 @@ export async function POST(
   let sniffBuffer = "";
   let rpcError = false;
   // An upstream that declares text/event-stream and then closes without ever
-  // emitting a complete event delivered nothing. Billing keys off this so an
-  // empty 200 body cannot be scored as a successful call.
+  // emitting a JSON-RPC event delivered nothing, however many `: ping` heartbeats it
+  // sent. Billing keys off this so an empty 200 body cannot be scored as a successful call.
   let sawEvent = false;
   const abandon = async () => {
     reader.cancel().catch(() => {});
@@ -327,10 +330,10 @@ export async function POST(
         sniffBuffer += decoder.decode(value, { stream: true });
         let boundary = EVENT_BOUNDARY.exec(sniffBuffer);
         while (boundary) {
-          sawEvent = true;
           const frame = readFrame(sniffBuffer.slice(0, boundary.index));
-          if (frame.rpcError) rpcError = true;
-          if (frame.state) taskState = frame.state;
+          if (frame) sawEvent = true;
+          if (frame?.rpcError) rpcError = true;
+          if (frame?.state) taskState = frame.state;
           sniffBuffer = sniffBuffer.slice(boundary.index + boundary[0].length);
           boundary = EVENT_BOUNDARY.exec(sniffBuffer);
         }

@@ -192,8 +192,9 @@ describe("a payment in the A2A metadata", () => {
     await (await viaStream(FROM_DE)).text();
     expect(sent().message).toMatchObject(payment.message);
     db.agent.paymentMode = "PLATFORM";
-    await (await viaStream(FROM_DE)).text();
-    expect(sent().message).toEqual({ role: "user", parts: [{ kind: "text", text: "" }] });
+    agentCalls.mockClear();
+    expect((await viaStream(FROM_DE)).status).toBe(400); // there is no text in it to forward
+    expect(agentCalls).not.toHaveBeenCalled();
   });
 
   it("is held back where crypto is blocked, and only the payment is", async () => {

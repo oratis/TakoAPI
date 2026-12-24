@@ -10,7 +10,7 @@ import { recordX402Call, type MeterInput } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { x402ConfigFor, type PaymentOffer, type X402Config } from "./config";
-import { SETTLE_TIMEOUT_MS, settlePayment, VERIFY_TIMEOUT_MS, verifyPayment } from "./facilitator";
+import { refusedByFacilitator, SETTLE_TIMEOUT_MS, settlePayment, VERIFY_TIMEOUT_MS, verifyPayment } from "./facilitator";
 import { checkPayment, type AcceptedPayment } from "./payload";
 
 // Paying for one gateway call with x402: verify, claim, call the agent, settle.
@@ -45,6 +45,24 @@ export function x402IpLimit(req: NextRequest) {
 }
 
 const PAYER_LIMIT_PER_MINUTE = 60;
+
+/**
+ * Verifications a minute for everybody together. Each is a request to the facilitator on our
+ * account, made for a caller who has proven nothing: the IP limit above holds back only those
+ * who are honest about their address. Beyond this we would run into the facilitator's own
+ * limit, which settlements and crypto top-ups share.
+ */
+const VERIFY_LIMIT_PER_MINUTE = 600;
+
+/**
+ * How many calls one address may have open, counting those it recently did not pay for. Each
+ * authorization is verified on its own, against the same balance: without this, a wallet with
+ * the price of one call gets sixty agent runs out of it and pays for one.
+ */
+const MAX_UNPAID_CALLS = 5;
+const UNPAID_WINDOW_MS = 60 * 60_000;
+/** As in billing.ts: with two connections per instance a burst has to be allowed to queue. */
+const CLAIM_TX = { maxWait: 10_000, timeout: 15_000 } as const;
 
 export type Refusal = {
   status: 400 | 402 | 409 | 429 | 503;
@@ -191,6 +209,17 @@ export async function takePayment(
   const accepted = check.payment;
   const key = claimKey(offer, accepted);
   const { payer } = accepted;
+  const slowDown = (detail: string, retryAfterMs: number, reason: string) =>
+    refuse(
+      {
+        status: 429,
+        error: "Too many requests",
+        detail: `${detail} Nothing was charged; the same payment can be sent again.`,
+        headers: { "Retry-After": String(Math.ceil(retryAfterMs / 1000)) },
+      },
+      reason,
+      { payer }
+    );
   const findClaim = () =>
     prisma.x402Payment.findUnique({ where: { network_asset_payer_nonce: key }, select: { status: true } });
   try {
@@ -198,6 +227,14 @@ export async function takePayment(
     // 402, and to a client whose first answer got lost on the way a 402 says "pay again".
     const used = await findClaim();
     if (used) return refuse(alreadyUsed(used.status), "already_used", { payer });
+
+    const room = await checkRateLimit(req, {
+      key: "x402-verify",
+      windowMs: 60_000,
+      max: VERIFY_LIMIT_PER_MINUTE,
+      perIp: false,
+    });
+    if (!room.ok) return slowDown("Too many payments are being checked.", room.retryAfterMs, "verify_limit");
 
     const verified = await verifyPayment(offer.config, accepted.facilitatorPayload, offer.requirements, payer);
     if (!verified.ok && verified.kind === "invalid") {
@@ -222,30 +259,36 @@ export async function takePayment(
       max: PAYER_LIMIT_PER_MINUTE,
       perIp: false,
     });
-    if (!limit.ok) {
-      return refuse(
-        {
-          status: 429,
-          error: "Too many requests",
-          detail: "Too many calls paid from this address. Nothing was charged; the same payment can be sent again.",
-          headers: { "Retry-After": String(Math.ceil(limit.retryAfterMs / 1000)) },
-        },
-        "rate_limited",
-        { payer }
-      );
-    }
+    if (!limit.ok) return slowDown("Too many calls paid from this address.", limit.retryAfterMs, "rate_limited");
 
-    const row = await prisma.x402Payment.create({
-      data: {
-        ...key,
-        payTo: offer.requirements.payTo.toLowerCase(),
-        amountUsd: offer.priceUsd,
-        agentId: offer.agentId,
-        userId: caller.userId,
-        validBefore: accepted.validBefore,
-      },
-      select: { id: true },
-    });
+    const row = await prisma.$transaction(async (tx) => {
+      // One at a time per payer, or a burst would count before any of it is written.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`x402:${payer}`}, 0))`;
+      const unpaid = await tx.x402Payment.count({
+        where: {
+          network: key.network,
+          asset: key.asset,
+          payer,
+          OR: [
+            { status: "CLAIMED" },
+            { status: "FAILED", createdAt: { gt: new Date(Date.now() - UNPAID_WINDOW_MS) } },
+          ],
+        },
+      });
+      if (unpaid >= MAX_UNPAID_CALLS) return null;
+      return tx.x402Payment.create({
+        data: {
+          ...key,
+          payTo: offer.requirements.payTo.toLowerCase(),
+          amountUsd: offer.priceUsd,
+          agentId: offer.agentId,
+          userId: caller.userId,
+          validBefore: accepted.validBefore,
+        },
+        select: { id: true },
+      });
+    }, CLAIM_TX);
+    if (!row) return slowDown("Too many calls from this address are running or were not paid for.", 30_000, "unpaid_calls");
     return { ok: true, payment: { id: row.id, offer, accepted } };
   } catch (err) {
     if ((err as { code?: unknown })?.code === "P2002") return refuse(alreadyUsed("CLAIMED"), "already_used", { payer });
@@ -294,7 +337,8 @@ export async function finishPayment(
   const fields = { paymentId, payer: accepted.payer, txHash, agentSlug: offer.agentSlug, amountUsd: Number(offer.priceUsd) };
 
   if (outcome.status === "FAILED") {
-    log("WARNING", "x402_settle_failed", { ...fields, reason: outcome.reason });
+    // Refused because of us and not the buyer, every call fails like this until it is fixed.
+    log(refusedByFacilitator(outcome.reason) ? "ERROR" : "WARNING", "x402_settle_failed", { ...fields, reason: outcome.reason });
     await recordX402Call(
       { ...call, status: 402, errorCode: "PAYMENT_NOT_SETTLED" },
       { paymentId, status: "FAILED", txHash, errorReason: outcome.reason }

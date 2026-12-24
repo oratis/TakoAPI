@@ -26,5 +26,5 @@ export async function POST(
       return conflict("This request id was already used for a different adjustment");
     }
     return NextResponse.json(result, { headers: NO_STORE_HEADERS });
-  });
+  }, { recheckRole: true });
 }

@@ -135,8 +135,32 @@ it.each([
   });
 });
 
+it.each([
+  ["a null result", { jsonrpc: "2.0", id: 1, result: null }],
+  ["an envelope that is not one", { status: "ok" }],
+])("message: %s is passed on and not charged for", async (_name, reply) => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json(reply)));
+  const res = await message(post({ text: "hi" }), params);
+  expect(await res.json()).toEqual(reply);
+  expect(stubs.settled.mock.calls[0][0]).toMatchObject({ billedUsd: 0, errorCode: "UPSTREAM_BAD_RESPONSE" });
+});
+
+it.each([
+  ["stream", () => stream(post({ text: "hi" }), params)],
+  ["chat stream", () => chat(post({ model: "demo", messages, stream: true }))],
+])("%s: heartbeats alone are not an answer", async (_name, call) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(": ping\n\n: ping\n\ndata: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } }))
+  );
+  await (await call()).text();
+  expect(stubs.settled).toHaveBeenCalledTimes(1);
+  expect(stubs.settled.mock.calls[0][0]).toMatchObject({ billedUsd: 0, errorCode: "NO_STREAM_CONTENT" });
+});
+
 it("validates the body before reserving, so a 400 cannot strand a hold", async () => {
   expect((await message(post({}), params)).status).toBe(400);
+  expect((await stream(post({}), params)).status).toBe(400);
   expect((await chat(post({ model: "demo", messages: [] }))).status).toBe(400);
   expect(stubs.reserve).not.toHaveBeenCalled();
 });

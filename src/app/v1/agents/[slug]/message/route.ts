@@ -215,10 +215,11 @@ export async function POST(
       status = 502;
       errorCode = ctrl.signal.aborted ? "UPSTREAM_TIMEOUT" : "UPSTREAM_BAD_RESPONSE";
       unreachable = true;
-    } else if (!result && envelope.error) {
-      // JSON-RPC reports failures over HTTP 200. The caller still gets the envelope
-      // unchanged, but it is not a served call and must not be charged for.
-      errorCode = "UPSTREAM_RPC_ERROR";
+    } else if (!result) {
+      // JSON-RPC reports failures over HTTP 200, and `{"result":null}` or a proxy's own
+      // `{"status":"ok"}` is no answer either. The caller still gets the envelope unchanged,
+      // but it is not a served call and must not be charged for.
+      errorCode = envelope.error ? "UPSTREAM_RPC_ERROR" : "UPSTREAM_BAD_RESPONSE";
     } else {
       const state = obj(result?.status)?.state;
       if (typeof state === "string") taskState = state;
