@@ -35,7 +35,8 @@ prisma/test.db
 *.log
 tsconfig.tsbuildinfo
 
-# Big stuff that doesn't belong in a build context
-docs
-e2e
-scripts/local
+# Big stuff that doesn't belong in a build context. Keep the leading slash: without it a
+# pattern matches at any depth, and `docs` used to drop the page in src/app/[locale]/docs.
+/docs
+/e2e
+/scripts/local
