@@ -10,7 +10,7 @@ import { recordX402Call, type MeterInput } from "@/lib/billing";
 import { prisma } from "@/lib/prisma";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { x402ConfigFor, type PaymentOffer, type X402Config } from "./config";
-import { refusedByFacilitator, SETTLE_TIMEOUT_MS, settlePayment, VERIFY_TIMEOUT_MS, verifyPayment } from "./facilitator";
+import { REFUSED_BY_FACILITATOR, SETTLE_TIMEOUT_MS, settlePayment, VERIFY_TIMEOUT_MS, verifyPayment } from "./facilitator";
 import { checkPayment, type AcceptedPayment } from "./payload";
 
 // Paying for one gateway call with x402: verify, claim, call the agent, settle.
@@ -234,7 +234,10 @@ export async function takePayment(
       max: VERIFY_LIMIT_PER_MINUTE,
       perIp: false,
     });
-    if (!room.ok) return slowDown("Too many payments are being checked.", room.retryAfterMs, "verify_limit");
+    if (!room.ok) {
+      log("ERROR", "x402_verify_unavailable", { detail: "verify_limit", agentSlug: offer.agentSlug });
+      return slowDown("Too many payments are being checked.", room.retryAfterMs, "verify_limit");
+    }
 
     const verified = await verifyPayment(offer.config, accepted.facilitatorPayload, offer.requirements, payer);
     if (!verified.ok && verified.kind === "invalid") {
@@ -271,7 +274,12 @@ export async function takePayment(
           payer,
           OR: [
             { status: "CLAIMED" },
-            { status: "FAILED", createdAt: { gt: new Date(Date.now() - UNPAID_WINDOW_MS) } },
+            {
+              status: "FAILED",
+              createdAt: { gt: new Date(Date.now() - UNPAID_WINDOW_MS) },
+              // Those failed because of our account, which is not the buyer's doing.
+              NOT: { errorReason: { startsWith: REFUSED_BY_FACILITATOR } },
+            },
           ],
         },
       });
@@ -338,7 +346,7 @@ export async function finishPayment(
 
   if (outcome.status === "FAILED") {
     // Refused because of us and not the buyer, every call fails like this until it is fixed.
-    log(refusedByFacilitator(outcome.reason) ? "ERROR" : "WARNING", "x402_settle_failed", { ...fields, reason: outcome.reason });
+    log(outcome.reason.startsWith(REFUSED_BY_FACILITATOR) ? "ERROR" : "WARNING", "x402_settle_failed", { ...fields, reason: outcome.reason });
     await recordX402Call(
       { ...call, status: 402, errorCode: "PAYMENT_NOT_SETTLED" },
       { paymentId, status: "FAILED", txHash, errorReason: outcome.reason }

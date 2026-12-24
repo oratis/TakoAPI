@@ -148,14 +148,26 @@ it.each([
 it.each([
   ["stream", () => stream(post({ text: "hi" }), params)],
   ["chat stream", () => chat(post({ model: "demo", messages, stream: true }))],
-])("%s: heartbeats alone are not an answer", async (_name, call) => {
+])("%s: heartbeats alone are not an answer, in whatever form", async (_name, call) => {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () => new Response(": ping\n\n: ping\n\ndata: [DONE]\n\n", { headers: { "content-type": "text/event-stream" } }))
+    vi.fn(async () => new Response(': ping\n\ndata: {"type":"ping"}\n\ndata: {"result":null}\n\ndata: [DONE]\n\n', { headers: { "content-type": "text/event-stream" } }))
   );
   await (await call()).text();
   expect(stubs.settled).toHaveBeenCalledTimes(1);
   expect(stubs.settled.mock.calls[0][0]).toMatchObject({ billedUsd: 0, errorCode: "NO_STREAM_CONTENT" });
+});
+
+it("stream: an answer too large to look into is still an answer", async () => {
+  const event = { jsonrpc: "2.0", id: 1, result: { kind: "message", role: "agent", parts: [{ kind: "text", text: "x".repeat(200_000) }] } };
+  const bytes = new TextEncoder().encode(`data: ${JSON.stringify(event)}\n\n`);
+  const chunks = Array.from({ length: Math.ceil(bytes.length / 16_384) }, (_, i) => bytes.slice(i * 16_384, (i + 1) * 16_384));
+  const body = new ReadableStream({
+    pull: (c) => (chunks.length ? c.enqueue(chunks.shift()!) : c.close()),
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { headers: { "content-type": "text/event-stream" } })));
+  expect(await (await stream(post({ text: "hi" }), params)).text()).toHaveLength(bytes.length);
+  expect(stubs.settled.mock.calls[0][0]).toMatchObject({ billedUsd: 0.02, errorCode: null });
 });
 
 it("validates the body before reserving, so a 400 cannot strand a hold", async () => {

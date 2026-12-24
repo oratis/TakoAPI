@@ -439,7 +439,9 @@ describe.each(routes)("$name", ({ call, send, resource }) => {
     expect(agentCalls).toHaveBeenCalledTimes(5);
     expect(db.payments).toHaveLength(5);
 
-    buyer = newBuyer(); // somebody else is not affected
+    buyer = newBuyer(); // somebody else is not affected, nor anybody whom our own account let down
+    facilitator.current.settleModes = ["not-our-account"];
+    for (let i = 0; i < 6; i++) expect((await call({ "payment-signature": await sign() })).status).toBe(402);
     facilitator.current.settleModes = ["ok"];
     expect((await call({ "payment-signature": await sign() })).status).toBe(200);
   });

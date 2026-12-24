@@ -72,7 +72,7 @@ export async function withAdmin(
   path: string,
   handler: (admin: AdminUser, logCtx: { userId?: string | null }) => Promise<NextResponse>,
   /**
-   * Set for routes that move money. The role in a session is the one from signing in, and
+   * Set for routes that move money or hand out roles. The role in a session is the one from signing in, and
    * stays there after it has been taken away; this asks the database instead.
    */
   { recheckRole = false } = {}

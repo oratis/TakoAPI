@@ -33,7 +33,7 @@ const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
 
 type Frame = { rpcError: boolean; state: string | null };
 
-/** Null for a frame that carries no JSON-RPC envelope: a heartbeat, or one that is not JSON. */
+/** Null for a frame that carries neither a result nor an error: a heartbeat, or no JSON-RPC at all. */
 function readFrame(raw: string): Frame | null {
   const data = raw
     .split(/\r\n|\n|\r/)
@@ -44,11 +44,10 @@ function readFrame(raw: string): Frame | null {
   try {
     const envelope = JSON.parse(data);
     if (!envelope || typeof envelope !== "object") return null;
-    const state = envelope.result?.status?.state;
-    return {
-      rpcError: "error" in envelope && !("result" in envelope),
-      state: typeof state === "string" ? state : null,
-    };
+    const { result, error } = envelope;
+    if (!result) return error ? { rpcError: true, state: null } : null;
+    const state = result.status?.state;
+    return { rpcError: false, state: typeof state === "string" ? state : null };
   } catch {
     return null;
   }
@@ -301,6 +300,8 @@ export async function POST(
   // emitting a JSON-RPC event delivered nothing, however many `: ping` heartbeats it
   // sent. Billing keys off this so an empty 200 body cannot be scored as a successful call.
   let sawEvent = false;
+  // The current event outgrew the buffer. It cannot be read any more, but it was relayed.
+  let oversized = false;
   const abandon = async () => {
     reader.cancel().catch(() => {});
     clearTimeout(timer);
@@ -331,15 +332,19 @@ export async function POST(
         let boundary = EVENT_BOUNDARY.exec(sniffBuffer);
         while (boundary) {
           const frame = readFrame(sniffBuffer.slice(0, boundary.index));
-          if (frame) sawEvent = true;
+          if (frame || oversized) sawEvent = true;
+          oversized = false;
           if (frame?.rpcError) rpcError = true;
           if (frame?.state) taskState = frame.state;
           sniffBuffer = sniffBuffer.slice(boundary.index + boundary[0].length);
           boundary = EVENT_BOUNDARY.exec(sniffBuffer);
         }
-        // A malformed upstream that never emits a boundary must not grow this
-        // buffer without bound.
-        if (sniffBuffer.length > 64_000) sniffBuffer = sniffBuffer.slice(-8_000);
+        // An event with a large file in it, or a malformed upstream that never emits a
+        // boundary, must not grow this buffer without bound.
+        if (sniffBuffer.length > 64_000) {
+          sniffBuffer = sniffBuffer.slice(-8_000);
+          oversized = true;
+        }
       } catch (err) {
         // Upstream broke mid-stream, or TIMEOUT_MS aborted it. The caller did not
         // get a complete answer, so bill nothing — but do record what happened.

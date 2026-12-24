@@ -292,20 +292,21 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 - 依次应用迁移 `016_credit_hold`、`017_payment_rails`、`018_agent_payment_mode`，**再**部署代码。网关、账单页和 PayPal 充值都依赖新表和新列；
 - 用 `scripts/configure-catalog-schedules.py` 建立 `takoapi-payments` 和 `takoapi-x402-reconcile`（见 [06](06-cron-schedule.md)）；
 - 完成手工验收；
+- 确认应用的数据库角色对新表 `CreditHold`、`PaymentIntent`、`X402Payment` 有读写权限。迁移由管理员角色执行，新表属于管理员；没有授权时账单页、充值和付费调用都会失败；
 - 在 PayPal 后台核对旧的电子支票（eCheck）付款：旧版本在钱到账前就入账，新代码不会回头找出它们。
 
 **配置**：密钥进 Secret Manager，其余为普通环境变量。先创建密钥再绑定到服务，绑定不存在的密钥会让部署失败。
 
 | 变量 | 用途 | 缺省行为 |
 |---|---|---|
-| `TAKO_COUNTRY_HEADER` | 负载均衡写入的国家代码请求头名称 | 生产环境视为未知地区，**不提供任何加密支付** |
+| `TAKO_COUNTRY_HEADER` | 负载均衡写入的国家代码请求头名称。设置前先把 Cloud Run 的入口限制为 `internal-and-cloud-load-balancing`，否则调用方可以直连 `run.app` 地址，自己填国家代码 | 生产环境视为未知地区，**不提供任何加密支付** |
 | `TAKO_CRYPTO_BLOCKED_COUNTRIES` | 不提供加密支付的国家，逗号分隔 | `CN` |
 | `CDP_API_KEY_ID` / `CDP_API_KEY_SECRET`（密钥） | Checkouts 与 facilitator 鉴权 | 不显示加密充值；x402 只能用测试网 |
 | `COINBASE_WEBHOOK_SECRET`（密钥） | webhook 验签 | 拒绝所有 webhook，只靠对账补上 |
 | `COINBASE_CHECKOUTS_URL` | 改用沙盒 `https://business.coinbase.com/sandbox/api/v1/checkouts` | 正式环境 |
 | `TAKO_CRYPTO_TOPUP_PAUSED` | 停止新的加密充值，已开始的付款和退款照常完成 | 不暂停 |
 | `X402_ENABLED` | x402 总开关 | 关 |
-| `X402_PAY_TO` | 收款地址，使用 Coinbase Business 充值地址 | 不启用 |
+| `X402_PAY_TO` | 在 **Base** 链上收 USDC 的地址，`0x` 格式。自己保管密钥的钱包（如 OKX Web3 钱包），或交易所为「USDC、Base 网络」给出的充值地址。OKX 显示的 `XKO…` 是 X Layer 的写法，要换成 `0x…`，后面 40 位不变；如果它是交易所的 X Layer 充值地址，则不能用于 Base | 不启用 |
 | `X402_NETWORK` | `eip155:84532` 测试 / `eip155:8453` 生产 | 本地为测试网；`NODE_ENV=production` 时**不启用**，并记 `x402_config` ERROR |
 | `X402_FACILITATOR_URL` | 测试用 facilitator，主网下拒绝使用 | 有 CDP 密钥用 CDP，否则用公共测试服务 |
 | `X402_BASE_RPC_URL` / `X402_BASE_SEPOLIA_RPC_URL` | 对账读链用的节点 | 公共节点 |
@@ -328,6 +329,8 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 | `payment_sandbox_in_production` | 生产环境在用沙盒，测试币会换成真实余额 | 立即移除 `COINBASE_CHECKOUTS_URL` |
 | `x402_config`（ERROR） | x402 已打开但配置不全，没有启用 | 按消息内容补配置 |
 | `x402_verify_unavailable`、`x402_claim_failed` | facilitator 或数据库不可用，付款被拒，买家没有被扣款 | 查服务状态 |
+| `x402_settle_failed`（ERROR，`reason` 为 `facilitator_refused_*`） | facilitator 在处理付款前就拒绝了我们：凭据失效、额度用完或账户缺少付款方式。每一笔都会失败，买家没有被扣款 | 到 CDP Portal 查账户 |
+| `x402_settle_pending` 持续出现 | 结算没有明确结果，答复已交给买家，等对账查证 | 查 facilitator 状态；对账仍查不到时看 `x402-reconcile` 的日志 |
 | `x402_settle_failed` 占 `x402_settled` 的比例超过 2% | 已经调用了 agent，但没收到钱，结果也没有交给买家 | 查 `reason`，必要时关闭 `X402_ENABLED` |
 
 `takoapi-x402-reconcile` 在有付款卡住时返回 500，给调度任务的失败也配一条告警。
@@ -350,6 +353,8 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 
 **已知限制**
 
+- x402 按「一笔付款买一次调用」结算：买家中途断线，agent 已经答完的调用仍会扣款，用同一笔付款重发得到 409。
+- 同一地址最多有 5 个进行中或一小时内未付成的 x402 调用，超出返回 429，付款没有用掉，可以重发。
 - 退款只有管理员接口，没有后台按钮；`intentId` 要到 `PaymentIntent` 表里查。
 - 中文页面不显示加密支付，但页面源码的翻译数据里仍有这些文字。
 - `paymentMode` 为 `UPSTREAM_X402` 的 agent 不由我们收费，设了单价也不生效，要收费须同时改回默认模式。

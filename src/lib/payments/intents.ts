@@ -8,6 +8,9 @@ import { prisma } from "@/lib/prisma";
  */
 export const MAX_BALANCE_USD = 2000;
 
+/** PayPal lets an order be paid for some hours. One nobody has paid by now never will be. */
+export const PAYPAL_UNPAID_GONE_MS = 12 * 3_600_000;
+
 /** Statuses in which the buyer may still pay. */
 export const OPEN_STATUSES = ["CREATED", "PENDING"] as const;
 
@@ -82,10 +85,16 @@ export async function reopenIntent(id: string): Promise<void> {
  * The same for a PayPal order that is about to be captured. Before and not after: if the
  * instance dies between taking the money and crediting it, only an open intent is looked at
  * again. It also means that a table we cannot write to stops us before the buyer has paid.
+ * An old order stays closed: a return page reloaded days later would only raise an alert.
  */
 export async function reopenPaypalOrder(orderId: string): Promise<void> {
   await prisma.paymentIntent.updateMany({
-    where: { rail: "PAYPAL", providerRef: orderId, status: { in: ["EXPIRED", "FAILED"] } },
+    where: {
+      rail: "PAYPAL",
+      providerRef: orderId,
+      status: { in: ["EXPIRED", "FAILED"] },
+      createdAt: { gt: new Date(Date.now() - PAYPAL_UNPAID_GONE_MS) },
+    },
     data: { status: "PENDING" },
   });
 }

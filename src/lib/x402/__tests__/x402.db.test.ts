@@ -117,7 +117,16 @@ describe.skipIf(!url)("x402 against Postgres", () => {
     const answers = await Promise.all(headers.map((h) => call(h)));
     expect(answers.map((r) => r.status).sort()).toEqual([...Array(5).fill(402), ...Array(15).fill(429)]);
     expect(agentCalls).toHaveBeenCalledTimes(5);
-    expect(await paymentsOf(buyer.address.toLowerCase())).toHaveLength(5);
+    const payer = buyer.address.toLowerCase();
+    expect(await paymentsOf(payer)).toHaveLength(5);
+
+    facilitator.settleModes = ["ok"];
+    expect([409, 429]).toContain((await call(headers[19])).status);
+    await prisma.x402Payment.updateMany({ where: { payer }, data: { createdAt: new Date(Date.now() - 61 * 60_000) } });
+    // One that was refused above, and is as good as new.
+    const used = new Set((await paymentsOf(payer)).map((p) => p.nonce));
+    const fresh = headers.find((h) => !used.has(JSON.parse(Buffer.from(h["payment-signature"], "base64").toString()).payload.authorization.nonce))!;
+    expect((await call(fresh)).status).toBe(200);
   }, 30_000);
 
   it("serves twenty different payments at once, on two connections", async () => {

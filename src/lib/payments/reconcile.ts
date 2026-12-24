@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getOrder, paypalConfigured } from "@/lib/paypal";
 import { creditCapture } from "@/lib/topup";
 import { CoinbaseError, coinbaseConfigured, getCheckout } from "@/lib/payments/coinbase";
-import { closeIntent, OPEN_STATUSES } from "@/lib/payments/intents";
+import { closeIntent, OPEN_STATUSES, PAYPAL_UNPAID_GONE_MS } from "@/lib/payments/intents";
 import { errorText, logPayment } from "@/lib/payments/log";
 import { syncRefund } from "@/lib/payments/refund";
 import { syncIntent } from "@/lib/payments/settle";
@@ -20,8 +20,6 @@ const MIN_AGE_MS = 2 * MINUTE;
 const UNSENT_TTL_MS = 15 * MINUTE;
 /** "The API caller has 6 hours … to redirect your payer" (PayPal Orders v2, `links`). */
 const PAYPAL_ORDER_TTL_MS = 6 * 60 * MINUTE;
-/** Well past the point where an order nobody paid has been closed, if we run at all. */
-const PAYPAL_UNPAID_GONE_MS = 2 * PAYPAL_ORDER_TTL_MS;
 /** A bank payment through PayPal can take a week or more to clear. */
 const PAYPAL_CLEARING_OVERDUE_MS = 14 * 24 * 60 * MINUTE;
 /** Checkouts expire after an hour (rails.ts); one still open now is stuck. */

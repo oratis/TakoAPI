@@ -803,6 +803,11 @@ describe.skipIf(!url)("crypto top-ups against Postgres", { timeout: 30_000 }, ()
       expect(await captureAndCredit(orderId, userId)).toBe("credited");
       expect(captures).toHaveBeenCalledTimes(1);
       expect(atCapture).toBe("PENDING"); // so that a crash right here would be followed up
+
+      const old = await newOrder(userId, `${tag}-reloaded`, 3 * 24 * 60);
+      await intents.closePaypalOrder(`${tag}-reloaded`, userId);
+      await intents.reopenPaypalOrder(`${tag}-reloaded`);
+      expect(await intentOf(old)).toMatchObject({ status: "EXPIRED" });
     });
 
     it("counts a payment that takes days towards the limit, but not one nobody follows up", async () => {

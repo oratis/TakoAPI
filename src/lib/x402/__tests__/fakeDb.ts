@@ -30,8 +30,13 @@ export const prisma = {
   x402Payment: {
     findUnique: async ({ where }: { where: { network_asset_payer_nonce: Row } }) =>
       db.payments.find((p) => sameKey(p, where.network_asset_payer_nonce)) ?? null,
-    count: async ({ where }: { where: { payer: string; OR: Array<{ status: string }> } }) =>
-      db.payments.filter((p) => p.payer === where.payer && where.OR.some((o) => o.status === p.status)).length,
+    // Knows of the payer, the status and whose fault it was; x402.db.test.ts covers the rest.
+    count: async ({ where }: { where: { payer: string; OR: Array<{ status: string; NOT?: { errorReason: { startsWith: string } } }> } }) =>
+      db.payments.filter(
+        (p) =>
+          p.payer === where.payer &&
+          where.OR.some((o) => o.status === p.status && !(o.NOT && String(p.errorReason).startsWith(o.NOT.errorReason.startsWith)))
+      ).length,
     create: async ({ data }: { data: Row }) => {
       if (db.payments.some((p) => sameKey(p, data))) throw Object.assign(new Error("unique"), { code: "P2002" });
       const row = { id: `pay-${db.payments.length}`, status: "CLAIMED", ...data };
