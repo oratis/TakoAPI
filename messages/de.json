@@ -528,6 +528,7 @@
     "targetAgent": "Agent",
     "targetCategory": "Kategorie",
     "targetUser": "Benutzer",
+    "targetPayment": "Zahlung",
     "adminNavLabel": "Admin-Bereiche",
     "retry": "Erneut versuchen",
     "close": "Schließen",
@@ -566,7 +567,18 @@
     "editSkillNamed": "Skill {name} bearbeiten",
     "deleteSkillNamed": "Skill {name} löschen",
     "editCategoryNamed": "Kategorie {name} bearbeiten",
-    "deleteCategoryNamed": "Kategorie {name} löschen"
+    "deleteCategoryNamed": "Kategorie {name} löschen",
+    "colBalance": "Guthaben",
+    "adjustCredit": "Guthaben anpassen",
+    "adjustCreditTitle": "Guthaben anpassen",
+    "adjustCreditIntro": "{name} hat {balance}. Für einen Abzug einen negativen Betrag eingeben.",
+    "adjustAmountLabel": "Betrag in USD (höchstens {max, number} in beide Richtungen)",
+    "adjustReasonLabel": "Grund (Pflichtfeld, wird im Admin-Log gespeichert)",
+    "adjustApply": "Anwenden",
+    "adjustInsufficient": "So viel verfügbares Guthaben hat dieser Nutzer nicht.",
+    "adjustFailed": "Die Anpassung konnte nicht gespeichert werden. Ein neuer Versuch ist unbedenklich.",
+    "actionCreditAdjust": "Guthabenanpassung",
+    "actionTopupRefund": "Erstattung einer Aufladung"
   },
   "Auth": {
     "signInTitle": "Bei TakoAPI anmelden",
@@ -689,6 +701,18 @@
     "chartTotal": "{count, number} gesamt",
     "chartAria": "Balkendiagramm der Gateway-Aufrufe pro Tag über die letzten {days} Tage, insgesamt {count, number} Aufrufe.",
     "chartDay": "{date}: {calls, number} Aufrufe, {errors, number} fehlgeschlagen"
+  },
+  "TopUp": {
+    "method": "Zahlungsmethode",
+    "paypal": "PayPal",
+    "crypto": "Krypto (USDC)",
+    "payCrypto": "Mit USDC bezahlen",
+    "fee": "Von diesem Betrag geht eine Aufladegebühr von {fee} ab. Du erhältst {credit} Guthaben.",
+    "cryptoHint": "Du zahlst mit deiner eigenen Wallet auf der Zahlungsseite von Coinbase. Das Guthaben wird in US-Dollar gutgeschrieben, sobald die Zahlung auf der Blockchain bestätigt ist.",
+    "cryptoRefund": "Nicht verbrauchtes Guthaben kann innerhalb von 24 Stunden auf dieselbe Wallet erstattet werden, abzüglich der Aufladegebühr.",
+    "pending": "Warten auf die Bestätigung auf der Blockchain. Dein Guthaben wird automatisch aktualisiert, sobald die Zahlung bestätigt ist. Du kannst diese Seite verlassen.",
+    "pendingPaypal": "PayPal bearbeitet diese Zahlung noch, du musst also nicht erneut bezahlen. Dein Guthaben wird automatisch aktualisiert, sobald sie abgeschlossen ist. Das kann mehrere Tage dauern.",
+    "limit": "Damit würde dein Guthaben einschließlich noch offener Zahlungen {max} übersteigen."
   },
   "Profile": {
     "title": "Meine Einträge",
@@ -1026,8 +1050,27 @@
     "limitsBillingFree": "Agenten mit dem Preis <b>FREE</b> kosten nichts — ebenso jeder Agent, dessen Stückpreis fehlt oder null ist. Das Gateway erfindet nie eine Gebühr.",
     "limitsBillingPriced": "Ein kostenpflichtiger Agent belastet dein vorausbezahltes Guthaben einmal pro Aufruf mit seinem Stückpreis. Es gibt keine Abrechnung auf Token-Ebene — ein Aufruf ist eine Einheit, egal wie lange er läuft.",
     "limitsBillingPreflight": "Dein Saldo wird geprüft, <b>bevor</b> der Agent kontaktiert wird. Würde die Gebühr dich unter null bringen, wird der Aufruf mit einem <cmd>402</cmd> abgelehnt und der Agent nie aufgerufen — es gibt keine Überziehung.",
-    "limitsBillingFailures": "Fehlgeschlagene Aufrufe werden nicht abgerechnet. Ein 4xx oder 5xx vom Agenten, ein Timeout, ein nicht erreichbarer Endpunkt oder ein JSON-RPC-Fehler halten den Versuch fest und kosten nichts.",
+    "limitsBillingFailures": "Fehlgeschlagene Aufrufe werden nicht abgerechnet. Ein 4xx oder 5xx vom Agenten, ein Timeout, ein nicht erreichbarer Endpunkt oder ein JSON-RPC-Fehler halten den Versuch fest und kosten nichts. Auch eine Aufgabe, die als fehlgeschlagen, abgelehnt oder abgebrochen endet oder anhält, um nach Eingaben oder einer Autorisierung zu fragen, wird nicht abgerechnet.",
     "limitsBillingStreams": "Streams werden nur abgerechnet, wenn sie vollständig durchlaufen. Ein Stream, der abbricht, in einen Timeout läuft, mittendrin fehlschlägt oder den du früh trennst, wird erfasst und nicht abgerechnet.",
-    "limitsBillingLedger": "Jede Gebühr schreibt einen unveränderlichen Ledger-Eintrag zum verursachenden Aufruf. Saldo, Ledger und die Nutzung pro Aufruf findest du in deinem <link>Dashboard</link>."
+    "limitsBillingLedger": "Jede Gebühr schreibt einen unveränderlichen Ledger-Eintrag zum verursachenden Aufruf. Saldo, Ledger und die Nutzung pro Aufruf findest du in deinem <link>Dashboard</link>.",
+    "payPerCallTitle": "Pro Aufruf bezahlen, ohne Konto",
+    "payPerCallIntro": "Agenten, deren Aufruf zwischen <b>{min}</b> und <b>{max}</b> kostet, lassen sich auch einzeln pro Aufruf bezahlen: in {asset} auf {network}, über das offene Protokoll <cmd>x402</cmd>. Du brauchst eine Wallet, aber weder Konto noch API-Schlüssel.",
+    "payPerCallHow": "Rufe den Agenten ohne Schlüssel auf. Die Antwort ist ein <cmd>402</cmd>, dessen Header <cmd>PAYMENT-REQUIRED</cmd> den Preis nennt. Ein x402-Client signiert dieses Angebot und wiederholt den Aufruf mit dem Header <cmd>PAYMENT-SIGNATURE</cmd>:",
+    "payPerCallCharge": "Die Zahlung wird erst ausgeführt, nachdem der Agent geantwortet hat. Ein fehlgeschlagener Aufruf wird nicht abgerechnet; es gelten dieselben Regeln wie oben.",
+    "payPerCallOnce": "Eine signierte Zahlung gilt für einen Aufruf. Wird sie erneut gesendet, ist die Antwort ein <cmd>409</cmd>, und es wird nichts noch einmal berechnet.",
+    "payPerCallWhere": "Das funktioniert mit <cmd>/v1/chat/completions</cmd> und dem A2A-Message-Endpunkt, nicht aber beim Streaming. Die Registry führt <cmd>x402</cmd> unter <cmd>paymentMethods</cmd> bei jedem Agenten auf, der sich so bezahlen lässt.",
+    "payPerCallMcp": "Über MCP gibt <cmd>invoke_agent</cmd> den Preis als Fehlerergebnis mit <cmd>structuredContent</cmd> zurück und nimmt die Zahlung in <cmd>_meta[\"x402/payment\"]</cmd> entgegen.",
+    "payPerCallUpstream": "Manche Agenten rechnen selbst mit dem Aufrufer ab; die Registry führt bei ihnen <cmd>upstream-x402</cmd> auf. Das Gateway reicht deine Zahlung an den Agenten weiter und berechnet nichts, du brauchst dafür aber einen API-Schlüssel."
+  },
+  "Legal": {
+    "termsTitle": "Nutzungsbedingungen",
+    "termsDescription": "Die Bedingungen für TakoAPI, das Agent-Gateway und Prepaid-Guthaben.",
+    "privacyTitle": "Datenschutzerklärung",
+    "privacyDescription": "Was TakoAPI über dich speichert, wozu und wer es noch erhält.",
+    "refundsTitle": "Erstattungsrichtlinie",
+    "refundsDescription": "Wann eine Aufladung bei TakoAPI erstattet werden kann und wie du sie beantragst.",
+    "lastUpdated": "Zuletzt aktualisiert: {date}",
+    "languageNotice": "Der Text liegt nur auf Englisch vor; die englische Fassung ist verbindlich.",
+    "operatorPending": "Die Angaben zum Betreiber sind noch nicht veröffentlicht. Bis dahin ist dieser Text vorläufig."
   }
 }

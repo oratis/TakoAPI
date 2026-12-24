@@ -11,7 +11,8 @@ vi.mock("@/lib/apikey", () => ({
 }));
 vi.mock("@/lib/ratelimit", () => ({ checkRateLimit: async () => ({ ok: true }) }));
 vi.mock("@/lib/billing", () => ({
-  checkCreditPreflight: async () => ({ ok: true }),
+  reserveCredit: async () => ({ ok: true, holdId: null }),
+  isBillableOutcome: () => true,
   computeBilledUsd: () => 0,
   meterInvocation: stubs.meter,
   debitInvocation: vi.fn(),

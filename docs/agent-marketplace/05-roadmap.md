@@ -79,7 +79,7 @@
 - 异步长任务（`taskId` + webhook，绕开 Cloud Run 60min）
 - MCP 工具聚合
 - 企业能力（postpaid、SSO、SLA）
-- **观察项**：agentic payments（x402/AP2/ACP）——非依赖
+- **观察项**：agentic payments（x402/AP2/ACP）——非依赖。2026-12-22 已出接入方案，x402 已从观察转为实施（C2），见 [09-web3-crypto-payments.md](../09-web3-crypto-payments.md)
 
 ---
 

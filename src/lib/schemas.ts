@@ -77,6 +77,20 @@ export const adminUserRoleSchema = z.object({
   role: z.enum(["user", "admin"]),
 });
 
+/** Largest single correction, either way. A typo should not be able to mint a fortune. */
+export const MAX_ADJUSTMENT_USD = 500;
+
+export const adminCreditAdjustSchema = z.object({
+  requestId: z.uuid(),
+  amountUsd: z
+    .number()
+    .min(-MAX_ADJUSTMENT_USD)
+    .max(MAX_ADJUSTMENT_USD)
+    .refine((n) => n !== 0, "Must not be zero")
+    .refine((n) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "At most two decimals"),
+  reason: z.string().trim().min(5).max(500),
+});
+
 export const autoFillSchema = z.object({
   url: z.string().url().max(500),
 });

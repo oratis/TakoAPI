@@ -105,3 +105,5 @@
 | D6 | 品牌 | 保留 TakoAPI，slogan 全站 |
 | D7 | 基础设施 | 升配 + PgBouncer + Redis，先不拆服务 |
 | D8 | 合规信任 | 人工审核 + 验证 + 默认脱敏 |
+
+> 加密支付相关的新决策（C1–C7，2026-12-22 提出，按推荐项施工；C1 收款主体与 C3 首批付费 agent 仍待定）单独记录在 [09-web3-crypto-payments.md §9](../09-web3-crypto-payments.md#9-待决策清单)。

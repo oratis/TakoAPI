@@ -528,6 +528,7 @@
     "targetAgent": "agen",
     "targetCategory": "kategori",
     "targetUser": "pengguna",
+    "targetPayment": "pembayaran",
     "adminNavLabel": "Bagian admin",
     "retry": "Coba lagi",
     "close": "Tutup",
@@ -566,7 +567,18 @@
     "editSkillNamed": "Edit skill {name}",
     "deleteSkillNamed": "Hapus skill {name}",
     "editCategoryNamed": "Edit kategori {name}",
-    "deleteCategoryNamed": "Hapus kategori {name}"
+    "deleteCategoryNamed": "Hapus kategori {name}",
+    "colBalance": "Saldo",
+    "adjustCredit": "Sesuaikan saldo",
+    "adjustCreditTitle": "Sesuaikan saldo",
+    "adjustCreditIntro": "{name} memiliki {balance}. Masukkan jumlah negatif untuk mengurangi saldo.",
+    "adjustAmountLabel": "Jumlah dalam USD (maksimal {max, number} ke dua arah)",
+    "adjustReasonLabel": "Alasan (wajib, disimpan di log admin)",
+    "adjustApply": "Terapkan",
+    "adjustInsufficient": "Saldo tersedia pengguna tidak sebanyak itu.",
+    "adjustFailed": "Penyesuaian tidak dapat disimpan. Aman untuk dicoba lagi.",
+    "actionCreditAdjust": "penyesuaian saldo",
+    "actionTopupRefund": "pengembalian dana isi ulang"
   },
   "Auth": {
     "signInTitle": "Masuk ke TakoAPI",
@@ -689,6 +701,18 @@
     "chartTotal": "total {count, number}",
     "chartAria": "Diagram batang panggilan gateway per hari selama {days} hari terakhir, total {count, number} panggilan.",
     "chartDay": "{date}: {calls, number} panggilan, {errors, number} gagal"
+  },
+  "TopUp": {
+    "method": "Metode pembayaran",
+    "paypal": "PayPal",
+    "crypto": "Kripto (USDC)",
+    "payCrypto": "Bayar dengan USDC",
+    "fee": "Biaya isi ulang sebesar {fee} dipotong dari jumlah ini. Anda menerima kredit {credit}.",
+    "cryptoHint": "Anda membayar dari dompet Anda sendiri di halaman pembayaran Coinbase. Kredit ditambahkan dalam dolar AS setelah pembayaran dikonfirmasi di blockchain.",
+    "cryptoRefund": "Kredit yang belum dipakai dapat dikembalikan ke dompet yang sama dalam 24 jam, dikurangi biaya isi ulang.",
+    "pending": "Menunggu konfirmasi di blockchain. Saldo Anda diperbarui otomatis setelah pembayaran dikonfirmasi, jadi Anda boleh meninggalkan halaman ini.",
+    "pendingPaypal": "PayPal masih memproses pembayaran ini, jadi Anda tidak perlu membayar lagi. Saldo Anda diperbarui otomatis setelah selesai, yang bisa memakan waktu beberapa hari.",
+    "limit": "Isi ulang ini akan membuat saldo Anda melebihi {max}, termasuk pembayaran yang masih terbuka."
   },
   "Profile": {
     "title": "Listing saya",
@@ -1026,8 +1050,27 @@
     "limitsBillingFree": "Agen berharga <b>FREE</b> tidak dikenai biaya — begitu pula agen yang harga satuannya kosong atau nol. Gateway tidak pernah mengarang tagihan.",
     "limitsBillingPriced": "Agen berbayar memotong kredit prabayar Anda sebesar harga satuannya, sekali per panggilan. Tidak ada perhitungan per token, jadi satu panggilan tetap satu unit berapa pun lamanya.",
     "limitsBillingPreflight": "Saldo Anda diperiksa <b>sebelum</b> agen dihubungi. Jika tagihannya akan membuat saldo jatuh di bawah nol, panggilan ditolak dengan <cmd>402</cmd> dan agen tidak pernah dipanggil — tidak ada saldo minus.",
-    "limitsBillingFailures": "Panggilan yang gagal tidak ditagih. 4xx atau 5xx dari agen, timeout, endpoint yang tak terjangkau, atau error JSON-RPC semuanya dicatat tanpa menimbulkan biaya.",
+    "limitsBillingFailures": "Panggilan yang gagal tidak ditagih. 4xx atau 5xx dari agen, timeout, endpoint yang tak terjangkau, atau error JSON-RPC semuanya dicatat tanpa menimbulkan biaya. Tugas yang berakhir gagal, ditolak, atau dibatalkan, atau yang berhenti untuk meminta masukan atau otorisasi, juga tidak ditagih.",
     "limitsBillingStreams": "Stream hanya ditagih ketika selesai. Stream yang dibatalkan, timeout, gagal di tengah jalan, atau Anda putuskan lebih awal akan dicatat dan tidak ditagih.",
-    "limitsBillingLedger": "Setiap tagihan menulis entri ledger yang tak dapat diubah terhadap invokasi penyebabnya. Saldo, ledger, dan penggunaan per panggilan semuanya ada di <link>dasbor</link> Anda."
+    "limitsBillingLedger": "Setiap tagihan menulis entri ledger yang tak dapat diubah terhadap invokasi penyebabnya. Saldo, ledger, dan penggunaan per panggilan semuanya ada di <link>dasbor</link> Anda.",
+    "payPerCallTitle": "Bayar per panggilan, tanpa akun",
+    "payPerCallIntro": "Agen dengan harga <b>{min}</b> sampai <b>{max}</b> per panggilan juga bisa dibayar satu per satu, dengan {asset} di {network}, lewat protokol terbuka <cmd>x402</cmd>. Anda memerlukan wallet, tetapi tidak perlu akun maupun kunci API.",
+    "payPerCallHow": "Panggil agen tanpa kunci. Jawabannya adalah <cmd>402</cmd> dengan header <cmd>PAYMENT-REQUIRED</cmd> yang memuat harganya. Klien x402 menandatangani tawaran itu dan mengulang panggilan dengan header <cmd>PAYMENT-SIGNATURE</cmd>:",
+    "payPerCallCharge": "Pembayaran baru diselesaikan setelah agen menjawab. Panggilan yang gagal tidak ditagih, dengan aturan yang sama seperti di atas.",
+    "payPerCallOnce": "Satu pembayaran bertanda tangan berlaku untuk satu panggilan. Jika dikirim lagi, jawabannya <cmd>409</cmd> dan tidak ditagih lagi.",
+    "payPerCallWhere": "Ini berlaku untuk <cmd>/v1/chat/completions</cmd> dan endpoint pesan A2A, tetapi tidak untuk streaming. Registry mencantumkan <cmd>x402</cmd> di <cmd>paymentMethods</cmd> untuk setiap agen yang bisa dibayar dengan cara ini.",
+    "payPerCallMcp": "Lewat MCP, <cmd>invoke_agent</cmd> mengembalikan harga sebagai hasil galat dengan <cmd>structuredContent</cmd> dan menerima pembayaran di <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Sebagian agen menagih pemanggilnya sendiri; registry mencantumkan <cmd>upstream-x402</cmd> untuk agen tersebut. Gateway meneruskan pembayaran Anda ke agen dan tidak menagih apa pun, tetapi Anda tetap memerlukan kunci API."
+  },
+  "Legal": {
+    "termsTitle": "Ketentuan layanan",
+    "termsDescription": "Ketentuan penggunaan TakoAPI, gateway agen, dan saldo prabayar.",
+    "privacyTitle": "Kebijakan privasi",
+    "privacyDescription": "Apa yang disimpan TakoAPI tentang Anda, alasannya, dan siapa lagi yang menerimanya.",
+    "refundsTitle": "Kebijakan pengembalian dana",
+    "refundsDescription": "Kapan isi ulang TakoAPI dapat dikembalikan dan cara memintanya.",
+    "lastUpdated": "Terakhir diperbarui: {date}",
+    "languageNotice": "Teks ini hanya tersedia dalam bahasa Inggris; versi bahasa Inggris yang mengikat.",
+    "operatorPending": "Data operator belum dipublikasikan. Sampai saat itu, teks ini bersifat sementara."
   }
 }

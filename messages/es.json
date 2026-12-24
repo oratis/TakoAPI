@@ -528,6 +528,7 @@
     "targetAgent": "agente",
     "targetCategory": "categoría",
     "targetUser": "usuario",
+    "targetPayment": "pago",
     "adminNavLabel": "Secciones de administración",
     "retry": "Reintentar",
     "close": "Cerrar",
@@ -566,7 +567,18 @@
     "editSkillNamed": "Editar la skill {name}",
     "deleteSkillNamed": "Eliminar la skill {name}",
     "editCategoryNamed": "Editar la categoría {name}",
-    "deleteCategoryNamed": "Eliminar la categoría {name}"
+    "deleteCategoryNamed": "Eliminar la categoría {name}",
+    "colBalance": "Saldo",
+    "adjustCredit": "Ajustar crédito",
+    "adjustCreditTitle": "Ajustar crédito",
+    "adjustCreditIntro": "{name} tiene {balance}. Introduce un importe negativo para retirar crédito.",
+    "adjustAmountLabel": "Importe en USD (hasta {max, number} en ambos sentidos)",
+    "adjustReasonLabel": "Motivo (obligatorio, se guarda en el registro de administración)",
+    "adjustApply": "Aplicar",
+    "adjustInsufficient": "El usuario no tiene tanto crédito disponible.",
+    "adjustFailed": "No se pudo guardar el ajuste. Puedes volver a intentarlo sin riesgo.",
+    "actionCreditAdjust": "ajuste de crédito",
+    "actionTopupRefund": "reembolso de recarga"
   },
   "Auth": {
     "signInTitle": "Inicia sesión en TakoAPI",
@@ -689,6 +701,18 @@
     "chartTotal": "{count, number} en total",
     "chartAria": "Gráfico de barras de las invocaciones al gateway por día durante los últimos {days} días, {count, number} invocaciones en total.",
     "chartDay": "{date}: {calls, number} invocaciones, {errors, number} fallidas"
+  },
+  "TopUp": {
+    "method": "Método de pago",
+    "paypal": "PayPal",
+    "crypto": "Criptomoneda (USDC)",
+    "payCrypto": "Pagar con USDC",
+    "fee": "De este importe se descuenta una comisión de recarga de {fee}. Recibirás {credit} de crédito.",
+    "cryptoHint": "Pagas desde tu propia cartera en la página de pago de Coinbase. El crédito se añade en dólares estadounidenses cuando el pago se confirma en la cadena de bloques.",
+    "cryptoRefund": "El crédito que no hayas usado se puede reembolsar a la misma cartera en un plazo de 24 horas, menos la comisión de recarga.",
+    "pending": "Esperando la confirmación en la cadena de bloques. Tu saldo se actualizará solo cuando se confirme el pago, así que puedes salir de esta página.",
+    "pendingPaypal": "PayPal todavía está procesando este pago, así que no hace falta que pagues de nuevo. Tu saldo se actualizará solo cuando se complete, lo que puede tardar varios días.",
+    "limit": "Con esta recarga tu saldo superaría los {max}, contando los pagos aún pendientes."
   },
   "Profile": {
     "title": "Mis publicaciones",
@@ -1026,8 +1050,27 @@
     "limitsBillingFree": "Los agentes con precio <b>FREE</b> no cuestan nada — ni tampoco los agentes cuyo precio unitario falta o es cero. El gateway nunca se inventa un cargo.",
     "limitsBillingPriced": "Un agente de pago descuenta su precio unitario de tu crédito prepago, una vez por invocación. No hay medición por tokens, así que una invocación es una unidad, dure lo que dure.",
     "limitsBillingPreflight": "Tu saldo se comprueba <b>antes</b> de contactar con el agente. Si el cargo te dejara por debajo de cero, la invocación se rechaza con un <cmd>402</cmd> y nunca se llama al agente — no hay descubierto.",
-    "limitsBillingFailures": "Las invocaciones que fallan no se cobran. Un 4xx o 5xx del agente, un tiempo de espera agotado, un endpoint inalcanzable o un error JSON-RPC registran el intento y no facturan nada.",
+    "limitsBillingFailures": "Las invocaciones que fallan no se cobran. Un 4xx o 5xx del agente, un tiempo de espera agotado, un endpoint inalcanzable o un error JSON-RPC registran el intento y no facturan nada. Tampoco se cobra una tarea que termina como fallida, rechazada o cancelada, ni una que se detiene para pedir datos o autorización.",
     "limitsBillingStreams": "Los streams solo se cobran cuando se completan. Un stream que se aborta, expira, falla a mitad o del que te desconectas antes de tiempo se registra y no se factura.",
-    "limitsBillingLedger": "Cada cargo escribe una entrada inmutable en el libro de movimientos, asociada a la invocación que lo provocó. El saldo, el libro de movimientos y el uso por invocación están todos en tu <link>panel</link>."
+    "limitsBillingLedger": "Cada cargo escribe una entrada inmutable en el libro de movimientos, asociada a la invocación que lo provocó. El saldo, el libro de movimientos y el uso por invocación están todos en tu <link>panel</link>.",
+    "payPerCallTitle": "Paga por invocación, sin cuenta",
+    "payPerCallIntro": "Los agentes con un precio de entre <b>{min}</b> y <b>{max}</b> por invocación también se pueden pagar de una en una, en {asset} sobre {network}, con el protocolo abierto <cmd>x402</cmd>. Necesitas una wallet, pero no una cuenta ni una clave de API.",
+    "payPerCallHow": "Llama al agente sin clave. La respuesta es un <cmd>402</cmd> cuya cabecera <cmd>PAYMENT-REQUIRED</cmd> indica el precio. Un cliente x402 firma esa oferta y repite la invocación con la cabecera <cmd>PAYMENT-SIGNATURE</cmd>:",
+    "payPerCallCharge": "El pago solo se liquida después de que el agente haya respondido. Una invocación que falla no se cobra, según las mismas reglas de arriba.",
+    "payPerCallOnce": "Un pago firmado sirve para una invocación. Si se envía otra vez, la respuesta es un <cmd>409</cmd> y no se vuelve a cobrar.",
+    "payPerCallWhere": "Funciona en <cmd>/v1/chat/completions</cmd> y en el endpoint de mensajes A2A, pero no con streaming. El registro incluye <cmd>x402</cmd> en <cmd>paymentMethods</cmd> para cada agente que se puede pagar así.",
+    "payPerCallMcp": "Por MCP, <cmd>invoke_agent</cmd> devuelve el precio como un resultado de error con <cmd>structuredContent</cmd> y recibe el pago en <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Algunos agentes cobran directamente a quien los llama; el registro los marca con <cmd>upstream-x402</cmd>. El gateway entrega tu pago al agente y no cobra nada, pero en ese caso sí necesitas una clave de API."
+  },
+  "Legal": {
+    "termsTitle": "Términos del servicio",
+    "termsDescription": "Las condiciones de uso de TakoAPI, su pasarela de agentes y el crédito prepago.",
+    "privacyTitle": "Política de privacidad",
+    "privacyDescription": "Qué guarda TakoAPI sobre ti, para qué y quién más lo recibe.",
+    "refundsTitle": "Política de reembolsos",
+    "refundsDescription": "Cuándo se puede reembolsar una recarga de TakoAPI y cómo solicitarlo.",
+    "lastUpdated": "Última actualización: {date}",
+    "languageNotice": "El texto solo está disponible en inglés; la versión inglesa es la vinculante.",
+    "operatorPending": "Los datos del operador aún no se han publicado. Hasta entonces, este texto es provisional."
   }
 }

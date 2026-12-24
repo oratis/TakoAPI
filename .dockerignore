@@ -11,6 +11,8 @@ node_modules
 .gitattributes
 .vscode
 .idea
+# Agent worktrees: whole checkouts of this repo, node_modules included.
+.claude
 .DS_Store
 **/.DS_Store
 

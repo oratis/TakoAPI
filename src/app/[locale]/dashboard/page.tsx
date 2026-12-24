@@ -3,7 +3,6 @@
 import { Suspense, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
-import { useSearchParams } from "next/navigation";
 import {
   Activity,
   Check,
@@ -18,6 +17,7 @@ import {
 import { Link } from "@/i18n/navigation";
 import { SignInPrompt } from "@/components/SignInPrompt";
 import { FirstAgentCall } from "@/components/dashboard/first-agent-call";
+import { TopUp, type TopUpInfo } from "@/components/dashboard/top-up";
 import CodeTabs from "@/components/ui/CodeTabs";
 import { gatewaySamples } from "@/lib/samples";
 import { fetchJson, useAsync } from "@/hooks/useAsync";
@@ -49,9 +49,8 @@ type Usage = {
     createdAt: string;
   }>;
 };
-type Billing = {
+type Billing = TopUpInfo & {
   balanceUsd: number;
-  topUpEnabled: boolean;
   ledger: Array<{
     id: string;
     type: string;
@@ -80,7 +79,7 @@ function fmtDay(isoDate: string): string {
 }
 
 export default function DashboardPage() {
-  // useSearchParams (the PayPal return status) needs a Suspense boundary, and the
+  // useSearchParams (the top-up status, in TopUp) needs a Suspense boundary, and the
   // fallback is the same skeleton the page shows while the session resolves.
   return (
     <Suspense fallback={<DashboardSkeleton />}>
@@ -103,7 +102,6 @@ function DashboardSkeleton() {
 function Dashboard() {
   const t = useTranslations("Dashboard");
   const { data: session, status } = useSession();
-  const searchParams = useSearchParams();
   const authed = status === "authenticated";
 
   const keysQ = useAsync(() => fetchJson<{ keys: ApiKeyRow[] }>("/api/keys"), ["keys"], authed);
@@ -123,25 +121,6 @@ function Dashboard() {
   const [copied, setCopied] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createFailed, setCreateFailed] = useState(false);
-  const [topupAmount, setTopupAmount] = useState("10");
-  const [topupBusy, setTopupBusy] = useState(false);
-  const [localNotice, setLocalNotice] = useState<string | null>(null);
-
-  // PayPal comes back as ?topup=success|error|cancel. The value is read straight
-  // from the URL on every render instead of being copied into state on mount:
-  // history.replaceState is wired into the App Router, so the old "read it, then
-  // strip it" effect would erase the very message it had just rendered (and
-  // setting state in an effect body is a lint error here). Dismissal is explicit.
-  const notice = localNotice ?? searchParams.get("topup");
-
-  const dismissNotice = () => {
-    setLocalNotice(null);
-    const sp = new URLSearchParams(window.location.search);
-    if (!sp.has("topup")) return;
-    sp.delete("topup");
-    const qs = sp.toString();
-    window.history.replaceState({}, "", window.location.pathname + (qs ? `?${qs}` : ""));
-  };
 
   if (status === "loading" || (authed && (keysQ.loading || usageQ.loading || billingQ.loading))) {
     return <DashboardSkeleton />;
@@ -201,37 +180,6 @@ function Dashboard() {
     navigator.clipboard?.writeText(newKey);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
-  };
-
-  const topUp = async () => {
-    const amt = Number(topupAmount);
-    if (!Number.isFinite(amt) || amt < 5) {
-      setLocalNotice("error");
-      return;
-    }
-    setTopupBusy(true);
-    try {
-      const data = await fetchJson<{ approveUrl?: string }>("/api/billing/topup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amountUsd: amt }),
-      });
-      if (data.approveUrl) {
-        window.location.href = data.approveUrl; // off to PayPal for approval
-        return;
-      }
-      setLocalNotice("error");
-      setTopupBusy(false);
-    } catch {
-      setLocalNotice("error");
-      setTopupBusy(false);
-    }
-  };
-
-  const noticeMessages: Record<string, string> = {
-    success: t("topUpSuccess"),
-    error: t("topUpError"),
-    cancel: t("topUpCancel"),
   };
 
   const ledgerLabels: Record<string, string> = {
@@ -387,61 +335,7 @@ function Dashboard() {
           </div>
         </div>
 
-        {billing?.topUpEnabled ? (
-          <div className="mb-3 rounded-xl border border-gray-200 bg-white p-4">
-            <label htmlFor="topup" className="block text-xs text-gray-500 mb-2">
-              {t("topUpLabel")}
-            </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <span className="absolute start-3 top-1/2 -translate-y-1/2 text-gray-500 text-sm">$</span>
-                <input
-                  id="topup"
-                  type="number"
-                  min={5}
-                  max={500}
-                  step={1}
-                  value={topupAmount}
-                  onChange={(e) => setTopupAmount(e.target.value)}
-                  className="w-28 ps-6 pe-3 py-2 rounded-lg border border-gray-200 text-sm"
-                />
-              </div>
-              <button
-                onClick={topUp}
-                disabled={topupBusy}
-                className="inline-flex items-center gap-1.5 bg-[#0070ba] text-white text-sm px-4 py-2 rounded-full font-medium hover:bg-[#005c99] disabled:opacity-50"
-              >
-                {topupBusy ? t("topUpRedirecting") : t("topUpButton")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <p className="mb-3 rounded-xl border border-dashed border-gray-200 p-4 text-xs text-gray-600">
-            {t("topUpUnavailable")}
-          </p>
-        )}
-
-        {/* Object.hasOwn, not a bare lookup: `?topup=__proto__` resolves through the
-            prototype chain to Object.prototype — truthy, and React throws "Objects are
-            not valid as a React child" when it is rendered, taking the whole dashboard
-            into the error boundary. `constructor` and `toString` hit the same hole. */}
-        {notice && Object.hasOwn(noticeMessages, notice) && (
-          <div className="mb-5 flex items-start gap-2">
-            <p
-              className={`text-xs ${
-                notice === "success" ? "text-green-700" : notice === "cancel" ? "text-gray-600" : "text-red-600"
-              }`}
-            >
-              {noticeMessages[notice]}
-            </p>
-            <button
-              onClick={dismissNotice}
-              className="text-xs text-gray-500 hover:text-gray-700 underline"
-            >
-              {t("dismiss")}
-            </button>
-          </div>
-        )}
+        <TopUp billing={billing} onChange={billingQ.reload} />
 
         {billing && billing.ledger.length > 0 ? (
           <div className="mt-5 rounded-xl border border-gray-200 bg-white overflow-x-auto">
@@ -457,7 +351,7 @@ function Dashboard() {
               <tbody>
                 {billing.ledger.map((e) => (
                   <tr key={e.id} className="border-t border-gray-100">
-                    <td className="px-4 py-2 text-gray-600">{ledgerLabel(e.type)}</td>
+                    <td className="px-4 py-2 text-gray-600 whitespace-nowrap">{ledgerLabel(e.type)}</td>
                     <td className="px-4 py-2">
                       <span className={e.amountUsd >= 0 ? "text-green-700" : "text-red-600"}>{fmtUsd(e.amountUsd)}</span>
                     </td>

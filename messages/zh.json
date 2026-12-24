@@ -528,6 +528,7 @@
     "targetAgent": "智能体",
     "targetCategory": "分类",
     "targetUser": "用户",
+    "targetPayment": "付款",
     "adminNavLabel": "管理分区",
     "retry": "重试",
     "close": "关闭",
@@ -566,7 +567,18 @@
     "editSkillNamed": "编辑技能 {name}",
     "deleteSkillNamed": "删除技能 {name}",
     "editCategoryNamed": "编辑分类 {name}",
-    "deleteCategoryNamed": "删除分类 {name}"
+    "deleteCategoryNamed": "删除分类 {name}",
+    "colBalance": "余额",
+    "adjustCredit": "调整余额",
+    "adjustCreditTitle": "调整余额",
+    "adjustCreditIntro": "{name} 当前余额为 {balance}。输入负数可扣减。",
+    "adjustAmountLabel": "金额（美元，单次最多 ±{max, number}）",
+    "adjustReasonLabel": "原因（必填，会记入管理日志）",
+    "adjustApply": "确认调整",
+    "adjustInsufficient": "该用户可用余额不足，无法扣减这么多。",
+    "adjustFailed": "调整未能保存，可以放心重试。",
+    "actionCreditAdjust": "余额调整",
+    "actionTopupRefund": "充值退款"
   },
   "Auth": {
     "signInTitle": "登录 TakoAPI",
@@ -689,6 +701,18 @@
     "chartTotal": "共 {count, number} 次",
     "chartAria": "最近 {days} 天每日网关调用次数的柱状图,共 {count, number} 次调用。",
     "chartDay": "{date}:{calls, number} 次调用,{errors, number} 次失败"
+  },
+  "TopUp": {
+    "method": "支付方式",
+    "paypal": "PayPal",
+    "crypto": "加密货币（USDC）",
+    "payCrypto": "用 USDC 支付",
+    "fee": "将从中扣除 {fee} 充值手续费，实际到账 {credit}。",
+    "cryptoHint": "在 Coinbase 的付款页面用你自己的钱包付款。链上确认后，额度以美元计入余额。",
+    "cryptoRefund": "未使用的额度可在 24 小时内原路退回付款钱包，充值手续费不退。",
+    "pending": "正在等待链上确认。确认后余额会自动更新，你可以离开本页。",
+    "pendingPaypal": "PayPal 仍在处理这笔付款，无需重复支付。到账后余额会自动更新，可能需要几天。",
+    "limit": "这笔充值会使余额超过 {max}（未完成的付款也计算在内）。"
   },
   "Profile": {
     "title": "我的发布",
@@ -1026,8 +1050,27 @@
     "limitsBillingFree": "定价为 <b>FREE</b> 的智能体不收费——单价缺失或为零的同样不收费。网关不会凭空造出一笔扣费。",
     "limitsBillingPriced": "收费智能体按单价从你的预付余额扣款,每次调用扣一次。没有 token 级计量,所以一次调用不管跑多久都只算一份。",
     "limitsBillingPreflight": "余额检查发生在联系智能体<b>之前</b>。如果扣费会让余额变成负数,调用直接以 <cmd>402</cmd> 拒绝,智能体根本不会被调用——不存在透支。",
-    "limitsBillingFailures": "失败的调用不计费。智能体返回 4xx 或 5xx、超时、端点不可达或 JSON-RPC 错误,都只记录这次尝试,不产生费用。",
+    "limitsBillingFailures": "失败的调用不计费。智能体返回 4xx 或 5xx、超时、端点不可达或 JSON-RPC 错误,都只记录这次尝试,不产生费用。以失败、被拒绝或已取消告终的任务,以及停下来要求补充输入或授权的任务,同样不计费。",
     "limitsBillingStreams": "流式调用只有正常结束才计费。中断、超时、中途失败,或者你提前断开的流,都会被记录但不计费。",
-    "limitsBillingLedger": "每一笔扣费都会针对触发它的那次调用写入一条不可变的账目记录。余额、账目和逐次调用的用量都在<link>控制台</link>里。"
+    "limitsBillingLedger": "每一笔扣费都会针对触发它的那次调用写入一条不可变的账目记录。余额、账目和逐次调用的用量都在<link>控制台</link>里。",
+    "payPerCallTitle": "按次付费,无需账号",
+    "payPerCallIntro": "单次价格在 <b>{min}</b> 到 <b>{max}</b> 之间的智能体,也可以通过开放协议 <cmd>x402</cmd>,用 {network} 上的 {asset} 按次付费。需要一个钱包,但不需要账号,也不需要 API 密钥。",
+    "payPerCallHow": "不带密钥直接调用智能体,会得到一个 <cmd>402</cmd>,其 <cmd>PAYMENT-REQUIRED</cmd> 响应头写明价格。x402 客户端对该报价签名,再带上 <cmd>PAYMENT-SIGNATURE</cmd> 请求头重新调用:",
+    "payPerCallCharge": "智能体回复之后才会结算付款。失败的调用不收费,规则与上文相同。",
+    "payPerCallOnce": "一次签名付款只能用于一次调用。重复发送会得到 <cmd>409</cmd>,不会再次收费。",
+    "payPerCallWhere": "适用于 <cmd>/v1/chat/completions</cmd> 和 A2A 消息端点,不支持流式。凡是可以这样付费的智能体,注册表都会在 <cmd>paymentMethods</cmd> 中列出 <cmd>x402</cmd>。",
+    "payPerCallMcp": "通过 MCP 调用时,<cmd>invoke_agent</cmd> 会以带有 <cmd>structuredContent</cmd> 的错误结果返回价格,并从 <cmd>_meta[\"x402/payment\"]</cmd> 接收付款。",
+    "payPerCallUpstream": "有些智能体自行向调用方收费,注册表会为其列出 <cmd>upstream-x402</cmd>。网关只把你的付款转交给智能体,不收取任何费用,但这种情况需要 API 密钥。"
+  },
+  "Legal": {
+    "termsTitle": "服务条款",
+    "termsDescription": "使用 TakoAPI、agent 网关和预付额度的条款。",
+    "privacyTitle": "隐私政策",
+    "privacyDescription": "TakoAPI 保存哪些与你有关的数据、用途，以及谁会收到。",
+    "refundsTitle": "退款政策",
+    "refundsDescription": "TakoAPI 充值在什么情况下可以退款，以及如何申请。",
+    "lastUpdated": "最后更新：{date}",
+    "languageNotice": "本译文仅供参考，以英文版为准。",
+    "operatorPending": "运营者信息尚未公布，在此之前本文为暂定版本。"
   }
 }

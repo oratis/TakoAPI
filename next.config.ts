@@ -24,7 +24,10 @@ const SECURITY_HEADERS = [
 const CORS_HEADERS = [
   { key: "Access-Control-Allow-Origin", value: "*" },
   { key: "Access-Control-Allow-Methods", value: "GET, POST, DELETE, OPTIONS" },
-  { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-Api-Key" },
+  { key: "Access-Control-Allow-Headers", value: "Content-Type, Authorization, X-Api-Key, PAYMENT-SIGNATURE, X-PAYMENT, A2A-Extensions, X-A2A-Extensions" },
+  // x402 (src/lib/x402). A browser hides response headers from the page unless they are listed.
+  // The X- and A2A ones are for agents that charge their callers themselves (x402/upstream.ts).
+  { key: "Access-Control-Expose-Headers", value: "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, A2A-Extensions, X-A2A-Extensions" },
   { key: "Access-Control-Max-Age", value: "86400" },
 ];
 

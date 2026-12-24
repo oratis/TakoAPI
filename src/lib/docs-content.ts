@@ -413,6 +413,22 @@ export const ERROR_ROWS: ErrorRow[] = [
   },
 ];
 
+/** Paying for one call with the official x402 client, which handles the 402 itself. */
+export const PAY_PER_CALL_SAMPLE = `import { wrapFetchWithPaymentFromConfig } from "@x402/fetch";
+import { ExactEvmScheme } from "@x402/evm";
+import { privateKeyToAccount } from "viem/accounts";
+
+const account = privateKeyToAccount(process.env.WALLET_PRIVATE_KEY);
+const payingFetch = wrapFetchWithPaymentFromConfig(fetch, {
+  schemes: [{ network: "eip155:*", client: new ExactEvmScheme(account) }],
+});
+
+const reply = await payingFetch("${SITE_URL}/v1/agents/${EXAMPLE_AGENT_SLUG}/message", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ text: "Hello" }),
+});`;
+
 /** The OpenAI-compat route wraps the same failures in OpenAI's error envelope. */
 export const OPENAI_ERROR_SAMPLE = `{
   "error": {

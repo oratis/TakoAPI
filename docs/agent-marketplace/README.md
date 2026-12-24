@@ -27,6 +27,7 @@
 | 04 | [数据模型演进](04-data-model.md) | 从 Skill 中心到 Agent 中心的 Prisma schema 演进、复用与新增、迁移策略 |
 | 05 | [路线图](05-roadmap.md) | 分阶段执行计划（registry-first → gateway → 变现 → 双边市集），每阶段验收 |
 | 06 | [待决策清单](06-open-questions.md) | 需要用户拍板的 8 个关键决策，每个附推荐与影响 |
+| → | [Web3 / 加密支付方案](../09-web3-crypto-payments.md) | Phase 3–4 商业层的加密支付延伸：充值、x402 按次付费、发布者 USDC 结算（施工中） |
 
 ---
 

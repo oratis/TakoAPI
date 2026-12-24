@@ -79,17 +79,49 @@ export async function createOrder(params: {
   return { id: data.id, approveUrl: approve.href };
 }
 
-export type CaptureResult = {
+/** What became of the money. Not to be confused with the status of the order around it. */
+export type Capture = {
+  /** COMPLETED | PENDING | DECLINED | FAILED | REFUNDED | PARTIALLY_REFUNDED */
   status: string;
-  captureId: string | null;
+  captureId: string;
   amountUsd: number;
+  /** Orders of ours are in USD; one of another product under the same PayPal app need not be. */
+  currency: string | null;
+  /** The userId we set when creating the order. */
   customId: string | null;
 };
 
-// Capture an approved order. Returns the capture status ("COMPLETED" on success),
-// the capture id, the captured USD amount, and the order's custom_id (the userId
-// we set at creation) so callers can attribute the credit reliably.
-export async function captureOrder(orderId: string): Promise<CaptureResult> {
+type OrderBody = {
+  status?: string;
+  purchase_units?: Array<{
+    custom_id?: string;
+    payments?: {
+      captures?: Array<{ id: string; status?: string; custom_id?: string; amount: { value: string; currency_code?: string } }>;
+    };
+  }>;
+};
+
+// An order reads COMPLETED as soon as a capture exists, even one that is still PENDING (an
+// eCheck, a payment under review) or was DECLINED. Only the capture's own status says
+// whether the money is ours; `capture_status` in
+// https://github.com/paypal/paypal-rest-api-specifications/blob/main/openapi/checkout_orders_v2.json
+function captureOf(order: OrderBody): Capture | null {
+  const unit = order.purchase_units?.[0];
+  const captures = unit?.payments?.captures ?? [];
+  const cap =
+    captures.find((c) => c.status === "COMPLETED") ?? captures.find((c) => c.status === "PENDING") ?? captures[0];
+  if (!cap?.status) return null;
+  return {
+    status: cap.status,
+    captureId: cap.id,
+    amountUsd: Number(cap.amount.value),
+    currency: cap.amount.currency_code ?? null,
+    customId: cap.custom_id ?? unit?.custom_id ?? null,
+  };
+}
+
+// Capture an approved order. Returns null when the reply does not show the capture.
+export async function captureOrder(orderId: string): Promise<Capture | null> {
   const token = await getAccessToken();
   const res = await fetch(
     `${paypalBaseUrl()}/v2/checkout/orders/${encodeURIComponent(orderId)}/capture`,
@@ -99,21 +131,29 @@ export async function captureOrder(orderId: string): Promise<CaptureResult> {
     }
   );
   if (!res.ok) throw new Error(`PayPal capture failed: HTTP ${res.status}`);
-  const data = (await res.json()) as {
-    status: string;
-    purchase_units?: Array<{
-      custom_id?: string;
-      payments?: { captures?: Array<{ id: string; custom_id?: string; amount: { value: string } }> };
-    }>;
-  };
-  const unit = data.purchase_units?.[0];
-  const cap = unit?.payments?.captures?.[0];
-  return {
-    status: data.status,
-    captureId: cap?.id ?? null,
-    amountUsd: cap ? Number(cap.amount.value) : 0,
-    customId: cap?.custom_id ?? unit?.custom_id ?? null,
-  };
+  return captureOf((await res.json()) as OrderBody);
+}
+
+export type OrderState = {
+  /** CREATED, PAYER_ACTION_REQUIRED, APPROVED, COMPLETED, VOIDED…; null when PayPal no longer has the order. */
+  status: string | null;
+  /** Null until somebody has captured the order. */
+  capture: Capture | null;
+};
+
+// Look an order up without changing it. Capturing is refused once an order has been
+// captured, so this is the only way to learn that the money did arrive when the instance
+// that captured it never got to credit the buyer, or when it took days to clear.
+export async function getOrder(orderId: string): Promise<OrderState> {
+  const token = await getAccessToken();
+  const res = await fetch(`${paypalBaseUrl()}/v2/checkout/orders/${encodeURIComponent(orderId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.status === 404) return { status: null, capture: null };
+  if (!res.ok) throw new Error(`PayPal get order failed: HTTP ${res.status}`);
+  const data = (await res.json()) as OrderBody;
+  return { status: data.status ?? "UNKNOWN", capture: captureOf(data) };
 }
 
 export function paypalWebhookConfigured(): boolean {

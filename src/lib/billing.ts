@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import type { AgentProtocol, LedgerType, PricingModel } from "@prisma/client";
+import { Prisma } from "@prisma/client";
+import type { AgentProtocol, PricingModel, X402Status } from "@prisma/client";
 
 // Phase 3 billing — metering + prepaid-credit ledger. The gateway records every
 // call and, when it has a cost, debits the caller's balance against an immutable
 // ledger. PayPal top-up (src/lib/paypal.ts + /api/billing/topup) credits balances
-// via `applyTopUp`; internal grants/admin adjustments use `grantCredit`.
+// via `applyTopUp`; corrections by an admin go through src/lib/creditAdjustment.ts.
 // See docs/agent-marketplace/03-technical-architecture.md §5–6 and 04-data-model.md §2.
 
 /**
@@ -19,6 +21,46 @@ export function computeBilledUsd(pricingModel: PricingModel, unitPriceUsd: unkno
   return Number((price * units).toFixed(6));
 }
 
+// A2A task states that mean the caller did not get what they paid for: the task ended
+// without a result, or it stopped to ask for something before doing the work. `unknown`
+// is the spec's "the state cannot be determined", which is not evidence of a result.
+const UNBILLABLE_TASK_STATES = new Set([
+  "failed",
+  "rejected",
+  "canceled",
+  "cancelled",
+  "input-required",
+  "auth-required",
+  "unknown",
+  "unspecified",
+]);
+
+/**
+ * Whether a finished gateway call may be charged. The one place that decides it, shared
+ * by every route, so they cannot drift apart on what "a failed call is free" means.
+ *
+ * An agent reports a failed task as HTTP 200 with a well-formed result whose
+ * `status.state` says so; the status code and `errorCode` alone score that as a success.
+ *
+ * `submitted` and `working` stay billable: the agent accepted the task and is running
+ * it. So does a reply with no state at all (a plain A2A Message). States are compared in
+ * both spellings in use, `input-required` and the protobuf `TASK_STATE_INPUT_REQUIRED`.
+ */
+export function isBillableOutcome(outcome: {
+  status: number;
+  errorCode?: string | null;
+  taskState?: string | null;
+}): boolean {
+  if (outcome.errorCode || outcome.status >= 400) return false;
+  if (!outcome.taskState) return true;
+  const state = outcome.taskState
+    .trim()
+    .toLowerCase()
+    .replace(/_/g, "-")
+    .replace(/^task-state-/, "");
+  return !UNBILLABLE_TASK_STATES.has(state);
+}
+
 export type MeterInput = {
   apiKeyId?: string | null;
   userId?: string | null;
@@ -30,11 +72,55 @@ export type MeterInput = {
   errorCode?: string | null;
   units?: number;
   billedUsd?: number;
+  /** Reservation from `reserveCredit`, released in the same transaction as the charge. */
+  holdId?: string | null;
 };
 
 /** True when this input actually moves money (and so must not be fire-and-forget). */
 function isBilled(input: MeterInput): boolean {
   return (input.billedUsd ?? 0) > 0 && !!input.userId;
+}
+
+/**
+ * Limits for the transactions that charge. An instance has very few connections
+ * (src/lib/prisma.ts), so under load a charge may have to queue for one; giving up after
+ * the 2s/5s defaults means a call that was served and never paid for.
+ */
+const CHARGE_TX = { maxWait: 10_000, timeout: 15_000 } as const;
+
+/**
+ * Release a finished call's reservation and charge it (when it has a cost). Runs inside
+ * the caller's transaction, so nobody can observe the credit both spent and still
+ * reserved, nor neither.
+ *
+ * Deleting the `CreditHold` row is what entitles us to lower `heldUsd`: if the hold
+ * expired and `releaseExpiredHolds` got there first, nothing is lowered twice, and the
+ * charge still stands.
+ */
+async function applyCharge(
+  tx: Prisma.TransactionClient,
+  invocationId: string,
+  input: MeterInput
+): Promise<void> {
+  if (input.holdId) {
+    await tx.$executeRaw`
+      WITH released AS (
+        DELETE FROM "CreditHold" WHERE "id" = ${input.holdId} RETURNING "userId", "amountUsd"
+      )
+      UPDATE "CreditBalance" AS b SET "heldUsd" = b."heldUsd" - released."amountUsd"
+      FROM released WHERE b."userId" = released."userId"`;
+  }
+  const billedUsd = input.billedUsd ?? 0;
+  if (billedUsd > 0 && input.userId) {
+    await tx.ledgerEntry.create({
+      data: { userId: input.userId, type: "DEBIT", amountUsd: -billedUsd, invocationId },
+    });
+    await tx.creditBalance.upsert({
+      where: { userId: input.userId },
+      create: { userId: input.userId, balanceUsd: -billedUsd },
+      update: { balanceUsd: { decrement: billedUsd } },
+    });
+  }
 }
 
 /**
@@ -45,7 +131,7 @@ function isBilled(input: MeterInput): boolean {
  * Rejects on failure. Callers decide whether that's fatal; see `debitInvocation`
  * (money path, awaited) and `meterInvocation` (telemetry, fire-and-forget).
  */
-async function writeInvocation(input: MeterInput): Promise<void> {
+async function writeInvocation(input: MeterInput, x402?: X402Outcome): Promise<void> {
   const units = input.units ?? 1;
   const billedUsd = input.billedUsd ?? 0;
   await prisma.$transaction(async (tx) => {
@@ -64,18 +150,23 @@ async function writeInvocation(input: MeterInput): Promise<void> {
       },
       select: { id: true },
     });
-    await tx.agent.update({ where: { id: input.agentId }, data: { callsCount: { increment: 1 } } });
-    if (billedUsd > 0 && input.userId) {
-      await tx.ledgerEntry.create({
-        data: { userId: input.userId, type: "DEBIT", amountUsd: -billedUsd, invocationId: inv.id },
+    if (x402) {
+      await tx.x402Payment.update({
+        where: { id: x402.paymentId },
+        data: {
+          status: x402.status,
+          txHash: x402.txHash ?? null,
+          errorReason: x402.errorReason ?? null,
+          settledAt: x402.status === "SETTLED" ? new Date() : null,
+          invocationId: inv.id,
+        },
       });
-      await tx.creditBalance.upsert({
-        where: { userId: input.userId },
-        create: { userId: input.userId, balanceUsd: -billedUsd },
-        update: { balanceUsd: { decrement: billedUsd } },
-      });
+    } else {
+      await applyCharge(tx, inv.id, input);
     }
-  });
+    // Last, because every caller of this agent contends for this one row.
+    await tx.agent.update({ where: { id: input.agentId }, data: { callsCount: { increment: 1 } } });
+  }, CHARGE_TX);
 }
 
 /**
@@ -111,7 +202,8 @@ export async function debitInvocation(input: MeterInput): Promise<void> {
 /**
  * Telemetry path: record an invocation that costs nothing (rejected, failed, or a
  * FREE/unpriced agent). Safe to fire-and-forget — losing one of these loses a data
- * point, not money.
+ * point, not money. Await it when the input carries a `holdId`: a lost release keeps the
+ * caller's credit reserved until the hold expires.
  *
  * If handed a billed input anyway it delegates to `debitInvocation`, so a caller
  * that forgets the distinction still charges correctly; the caller is just not
@@ -125,6 +217,42 @@ export async function meterInvocation(input: MeterInput): Promise<void> {
     console.error("[billing] metering failed", {
       agentId: input.agentId,
       status: input.status,
+      err: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/** What became of the x402 payment a call was made with. See src/lib/x402. */
+export type X402Outcome = {
+  paymentId: string;
+  status: Exclude<X402Status, "CLAIMED">;
+  txHash?: string | null;
+  errorReason?: string | null;
+};
+
+/**
+ * Record a call that was paid for with x402, and what became of the payment, in one
+ * transaction. No credit is touched and no ledger entry written: the money moved on the
+ * chain, between wallets, and the payer may not have an account here at all.
+ *
+ * `Invocation.billedUsd` keeps its meaning, "what the caller was charged for this call",
+ * whichever way they paid. So for these rows it is the price once the payment is SETTLED and
+ * null otherwise, and the ledger check has to leave them out:
+ *
+ *   Σ billedUsd over invocations without an X402Payment = -Σ DEBIT
+ *
+ * Never throws. If the write is lost the payment stays CLAIMED, and the reconciler
+ * (src/lib/x402/reconcile.ts) reads its fate from the chain.
+ */
+export async function recordX402Call(input: MeterInput, x402: X402Outcome): Promise<void> {
+  try {
+    await writeInvocation({ ...input, billedUsd: x402.status === "SETTLED" ? input.billedUsd : 0 }, x402);
+  } catch (err) {
+    console.error("[billing] x402 call not recorded — left for the reconciler", {
+      agentId: input.agentId,
+      paymentId: x402.paymentId,
+      paymentStatus: x402.status,
+      txHash: x402.txHash ?? null,
       err: err instanceof Error ? err.message : String(err),
     });
   }
@@ -205,22 +333,8 @@ export async function settleInvocation(
           errorCode: input.errorCode ?? null,
         },
       });
-      if (billedUsd > 0 && input.userId) {
-        await tx.ledgerEntry.create({
-          data: {
-            userId: input.userId,
-            type: "DEBIT",
-            amountUsd: -billedUsd,
-            invocationId,
-          },
-        });
-        await tx.creditBalance.upsert({
-          where: { userId: input.userId },
-          create: { userId: input.userId, balanceUsd: -billedUsd },
-          update: { balanceUsd: { decrement: billedUsd } },
-        });
-      }
-    });
+      await applyCharge(tx, invocationId, input);
+    }, CHARGE_TX);
   } catch (err) {
     console.error("[billing] failed to settle streaming invocation", {
       invocationId,
@@ -233,78 +347,62 @@ export async function settleInvocation(
 }
 
 /**
- * Add credits to a user's balance and record the matching ledger entry, atomically.
- * Used by the PayPal top-up capture (type=TOPUP) and for internal grants / admin
- * adjustments. Returns the new balance in USD.
- */
-export async function grantCredit(
-  userId: string,
-  amountUsd: number,
-  opts: { type?: LedgerType; note?: string; providerRef?: string } = {}
-): Promise<number> {
-  const type: LedgerType = opts.type ?? "TOPUP";
-  const balance = await prisma.$transaction(async (tx) => {
-    await tx.ledgerEntry.create({
-      data: { userId, type, amountUsd, note: opts.note ?? null, providerRef: opts.providerRef ?? null },
-    });
-    const cb = await tx.creditBalance.upsert({
-      where: { userId },
-      create: { userId, balanceUsd: amountUsd },
-      update: { balanceUsd: { increment: amountUsd } },
-    });
-    return cb.balanceUsd;
-  });
-  return Number(balance);
-}
-
-/**
- * Credit a captured PayPal top-up: the gross TOPUP entry and the platform TOPUP_FEE
- * entry together, in one transaction, with a single net balance change.
+ * Credit a paid top-up: the only way a `PaymentIntent` becomes SETTLED. Returns the new
+ * balance in USD, or null when it had been credited already.
  *
- * Why not two `grantCredit` calls: they were two independent transactions, while the
- * idempotency probe in `captureAndCredit` only looks for a TOPUP row. A crash between
- * them (instance reclaimed, DB blip) left the gross credited and the fee unwritten —
- * and the retry then found the TOPUP row, declared "already", and never charged the
- * fee. Every such gap was TAKO_TOPUP_FEE_PCT of a real payment, lost permanently.
- * Writing both in one transaction makes "TOPUP row exists" a truthful proxy for
- * "this top-up is fully settled". Returns the new balance in USD.
+ * The provider's webhook, its redeliveries, the buyer's return and the reconciler all end
+ * up here, possibly at the same moment, and unlike a PayPal capture a crypto checkout has
+ * nothing at the provider that lets only one of them through. So the status change that
+ * entitles us to pay out, both ledger entries and the balance are one statement: whoever
+ * flips the intent credits it, everybody else matches no row, and a crash leaves either
+ * all of it or nothing. It is not an interactive transaction because the losers would
+ * wait for the row lock on a pooled connection (see `tryHold`).
+ *
+ * EXPIRED and FAILED intents can still be settled. The caller has just seen the provider
+ * report the money as received, and our own bookkeeping does not outrank that.
+ *
+ * The amounts come from the intent. Callers must have checked them against what the
+ * provider says was paid.
  */
 export async function applyTopUp(
-  userId: string,
-  grossUsd: number,
-  feeUsd: number,
-  opts: { providerRef: string; note?: string }
-): Promise<number> {
-  const netUsd = Number((grossUsd - feeUsd).toFixed(6));
-  const balance = await prisma.$transaction(async (tx) => {
-    await tx.ledgerEntry.create({
-      data: {
-        userId,
-        type: "TOPUP",
-        amountUsd: grossUsd,
-        note: opts.note ?? null,
-        providerRef: opts.providerRef,
-      },
-    });
-    if (feeUsd > 0) {
-      await tx.ledgerEntry.create({
-        data: {
-          userId,
-          type: "TOPUP_FEE",
-          amountUsd: -feeUsd,
-          note: "Top-up fee",
-          providerRef: opts.providerRef,
-        },
-      });
-    }
-    const cb = await tx.creditBalance.upsert({
-      where: { userId },
-      create: { userId, balanceUsd: netUsd },
-      update: { balanceUsd: { increment: netUsd } },
-    });
-    return cb.balanceUsd;
-  });
-  return Number(balance);
+  intentId: string,
+  paid: {
+    providerRef: string;
+    note: string;
+    asset?: string | null;
+    network?: string | null;
+    txHash?: string | null;
+  }
+): Promise<number | null> {
+  const rows = await prisma.$queryRaw<{ balanceUsd: Prisma.Decimal }[]>`
+    WITH settled AS (
+      UPDATE "PaymentIntent"
+      SET "status" = 'SETTLED',
+          "settledAt" = now() AT TIME ZONE 'UTC',
+          "updatedAt" = now() AT TIME ZONE 'UTC',
+          "providerRef" = ${paid.providerRef},
+          "asset" = ${paid.asset ?? null},
+          "network" = ${paid.network ?? null},
+          "txHash" = ${paid.txHash ?? null}
+      WHERE "id" = ${intentId} AND "status" IN ('CREATED', 'PENDING', 'EXPIRED', 'FAILED')
+      RETURNING "userId", "amountUsd", "feeUsd"
+    ), entries AS (
+      INSERT INTO "LedgerEntry" ("id", "userId", "type", "amountUsd", "note", "providerRef", "createdAt")
+      SELECT ${randomUUID()}, "userId", 'TOPUP'::"LedgerType", "amountUsd", ${paid.note},
+             ${paid.providerRef}, now() AT TIME ZONE 'UTC'
+      FROM settled
+      UNION ALL
+      SELECT ${randomUUID()}, "userId", 'TOPUP_FEE'::"LedgerType", -"feeUsd", 'Top-up fee',
+             ${paid.providerRef}, now() AT TIME ZONE 'UTC'
+      FROM settled WHERE "feeUsd" > 0
+    )
+    INSERT INTO "CreditBalance" ("userId", "balanceUsd", "updatedAt")
+    SELECT "userId", "amountUsd" - "feeUsd", now() AT TIME ZONE 'UTC' FROM settled
+    ON CONFLICT ("userId") DO UPDATE
+      SET "balanceUsd" = "CreditBalance"."balanceUsd" + EXCLUDED."balanceUsd",
+          "updatedAt" = EXCLUDED."updatedAt"
+    RETURNING "balanceUsd"`;
+  return rows[0] ? Number(rows[0].balanceUsd) : null;
 }
 
 /** Current credit balance in USD (0 if no balance row yet). */
@@ -315,53 +413,142 @@ export async function getBalance(userId: string): Promise<number> {
 
 /**
  * Lowest credit balance (USD) a user may reach before billed calls are rejected.
- * Default 0 — no overdraft. Set TAKO_CREDIT_FLOOR_USD negative to tolerate a small
- * float (e.g. "-1" absorbs concurrent/in-flight debits that slip past zero), or
- * positive to require headroom. Unset / non-numeric → 0.
+ * Default 0 — no overdraft. Set TAKO_CREDIT_FLOOR_USD negative to extend a small
+ * overdraft (e.g. "-1"), or positive to require headroom. Unset / non-numeric → 0.
  */
 export function creditFloorUsd(): number {
   const n = Number(process.env.TAKO_CREDIT_FLOOR_USD);
   return Number.isFinite(n) ? n : 0;
 }
 
-export type CreditCheck =
-  | { ok: true }
-  | { ok: false; balanceUsd: number; requiredUsd: number; floorUsd: number };
+/** How long a reservation outlives the longest the upstream call may take. */
+const HOLD_GRACE_MS = 60_000;
+
+export type CreditReservation =
+  | { ok: true; holdId: string | null }
+  | {
+      ok: false;
+      reason: "insufficient_credit";
+      balanceUsd: number;
+      /** Part of the balance reserved by this user's other calls still running. */
+      heldUsd: number;
+      requiredUsd: number;
+      floorUsd: number;
+    }
+  | { ok: false; reason: "credit_unavailable"; requiredUsd: number };
 
 /**
- * Pre-flight credit gate for the gateway, run BEFORE the upstream call. FREE agents
- * and zero-price calls pass without touching the DB. For a billed call it loads the
- * caller's balance and rejects when charging it would drop the balance below the
- * configured floor.
+ * Set aside `usd` of a user's credit, if they have it. Returns the hold id, or null when
+ * the balance minus what is already held cannot cover it (or there is no balance row).
  *
- * This is the guard `debitInvocation` can't be: the debit lands *after* the upstream
- * call and lets the balance go negative — so without this check a looping client (or
- * an LLM via the MCP `invoke_agent` tool) could run a balance arbitrarily negative.
- * Callers should return 402 when `ok` is false.
- *
- * Fails open: a balance-read error allows the call. A DB outage also blocks the debit,
- * so no runaway balance accrues, and the gateway is never hard-failed by this check.
- *
- * Residual race: metering is async, so a burst of concurrent calls can each read the
- * same balance and pass before any debit lands. The shared rate limiter bounds that
- * concurrency; widen the floor if you want extra tolerance.
+ * One statement, so check and reservation cannot be separated: concurrent calls queue on
+ * the balance row and Postgres re-evaluates the WHERE against the updated row when each
+ * one gets its turn. It is deliberately not an interactive transaction, which would sit
+ * on a pooled connection while waiting for that lock and starve the charges.
  */
-export async function checkCreditPreflight(
+async function tryHold(
+  userId: string,
+  usd: number,
+  floorUsd: number,
+  ttlMs: number
+): Promise<string | null> {
+  const amount = new Prisma.Decimal(usd);
+  const rows = await prisma.$queryRaw<{ id: string }[]>`
+    WITH reserved AS (
+      UPDATE "CreditBalance" SET "heldUsd" = "heldUsd" + ${amount}::numeric
+      WHERE "userId" = ${userId}
+        AND "balanceUsd" - "heldUsd" - ${amount}::numeric >= ${new Prisma.Decimal(floorUsd)}::numeric
+      RETURNING "userId"
+    )
+    INSERT INTO "CreditHold" ("id", "userId", "amountUsd", "expiresAt")
+    SELECT ${randomUUID()}, "userId", ${amount}::numeric, now() + ${ttlMs}::int * interval '1 millisecond'
+    FROM reserved
+    RETURNING "id"`;
+  return rows[0]?.id ?? null;
+}
+
+/** Give back credit held by calls whose instance died before settling. */
+async function releaseExpiredHolds(userId: string): Promise<void> {
+  await prisma.$executeRaw`
+    WITH expired AS (
+      DELETE FROM "CreditHold" WHERE "userId" = ${userId} AND "expiresAt" <= now()
+      RETURNING "amountUsd"
+    )
+    UPDATE "CreditBalance" SET "heldUsd" = "heldUsd" - (SELECT SUM("amountUsd") FROM expired)
+    WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM expired)`;
+}
+
+/**
+ * Credit gate for the gateway: reserve the price of one call BEFORE contacting the
+ * upstream, so that calls running at the same time cannot all spend the same balance.
+ * FREE agents and zero-price calls pass without touching the DB (`holdId: null`).
+ *
+ * The charge itself can only land after the upstream answers, because a failed call is
+ * free. Merely reading the balance here left that whole interval open: ten concurrent
+ * calls with funds for one all passed, and all ten were served. `heldUsd` counts against
+ * what can be spent while `balanceUsd` and the ledger stay untouched, so
+ * `balanceUsd = Σ ledger` and `heldUsd = Σ CreditHold` both hold at every instant.
+ *
+ * Every `ok: true` with a `holdId` must be settled by passing that id to
+ * `debitInvocation`, `meterInvocation` or `settleInvocation`. If the instance dies first,
+ * the hold expires and is swept the next time it stands in the way of a call.
+ *
+ * Fails closed: a paid call that cannot be reserved is refused (`credit_unavailable`,
+ * a retryable 503). Contention is precisely what a burst produces, so letting those
+ * calls through would reopen the overdraft. This costs no availability in a real outage,
+ * since the API key lookup needs the same database.
+ */
+export async function reserveCredit(
   userId: string | null | undefined,
   pricingModel: PricingModel,
-  unitPriceUsd: unknown
-): Promise<CreditCheck> {
+  unitPriceUsd: unknown,
+  upstreamTimeoutMs: number
+): Promise<CreditReservation> {
   const requiredUsd = computeBilledUsd(pricingModel, unitPriceUsd);
-  if (requiredUsd <= 0) return { ok: true }; // FREE or unpriced — nothing to bill
-  if (!userId) return { ok: true }; // unattributable; meterInvocation skips the debit too
+  if (requiredUsd <= 0) return { ok: true, holdId: null }; // FREE or unpriced — nothing to bill
+  if (!userId) return { ok: true, holdId: null }; // unattributable; the debit is skipped too
   const floorUsd = creditFloorUsd();
+  const hold = () => tryHold(userId, requiredUsd, floorUsd, upstreamTimeoutMs + HOLD_GRACE_MS);
   try {
-    const balanceUsd = await getBalance(userId);
-    if (balanceUsd - requiredUsd < floorUsd) {
-      return { ok: false, balanceUsd, requiredUsd, floorUsd };
+    let holdId = await hold();
+    if (!holdId) {
+      // Try again even when this sweep found nothing: a concurrent call may have swept
+      // the same holds a moment ago, after our first attempt had already been refused.
+      await releaseExpiredHolds(userId);
+      holdId = await hold();
     }
-    return { ok: true };
-  } catch {
-    return { ok: true };
+    if (!holdId) {
+      const row = await prisma.creditBalance.findUnique({ where: { userId } });
+      if (!row && -requiredUsd >= floorUsd) {
+        // Never topped up, but an overdraft is allowed: give the hold a row to live on.
+        await prisma.creditBalance.createMany({ data: { userId }, skipDuplicates: true });
+        holdId = await hold();
+      }
+      if (!holdId) {
+        return {
+          ok: false,
+          reason: "insufficient_credit",
+          balanceUsd: Number(row?.balanceUsd ?? 0),
+          heldUsd: Number(row?.heldUsd ?? 0),
+          requiredUsd,
+          floorUsd,
+        };
+      }
+    }
+    return { ok: true, holdId };
+  } catch (err) {
+    console.error("[billing] could not reserve credit — call refused", {
+      userId,
+      requiredUsd,
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return { ok: false, reason: "credit_unavailable", requiredUsd };
   }
+}
+
+/** The caller's balance in words, naming reserved credit so a 402 beside a healthy balance makes sense. */
+export function describeBalance(credit: { balanceUsd: number; heldUsd: number }): string {
+  return credit.heldUsd > 0
+    ? `$${credit.balanceUsd}, of which $${credit.heldUsd} is reserved by calls still running`
+    : `$${credit.balanceUsd}`;
 }

@@ -102,7 +102,7 @@ Full walkthrough and copy-paste commands: <https://takoapi.com/install>.
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 22+
 - Docker (for PostgreSQL)
 
 ### Setup

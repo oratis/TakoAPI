@@ -528,6 +528,7 @@
     "targetAgent": "ajan",
     "targetCategory": "kategori",
     "targetUser": "kullanıcı",
+    "targetPayment": "ödeme",
     "adminNavLabel": "Yönetim bölümleri",
     "retry": "Yeniden dene",
     "close": "Kapat",
@@ -566,7 +567,18 @@
     "editSkillNamed": "{name} becerisini düzenle",
     "deleteSkillNamed": "{name} becerisini sil",
     "editCategoryNamed": "{name} kategorisini düzenle",
-    "deleteCategoryNamed": "{name} kategorisini sil"
+    "deleteCategoryNamed": "{name} kategorisini sil",
+    "colBalance": "Bakiye",
+    "adjustCredit": "Bakiyeyi düzelt",
+    "adjustCreditTitle": "Bakiyeyi düzelt",
+    "adjustCreditIntro": "{name} kullanıcısının bakiyesi {balance}. Düşmek için negatif tutar girin.",
+    "adjustAmountLabel": "Tutar (USD, her iki yönde en fazla {max, number})",
+    "adjustReasonLabel": "Neden (zorunlu, yönetici günlüğünde saklanır)",
+    "adjustApply": "Uygula",
+    "adjustInsufficient": "Kullanıcının bu kadar kullanılabilir bakiyesi yok.",
+    "adjustFailed": "Düzeltme kaydedilemedi. Yeniden denemek güvenlidir.",
+    "actionCreditAdjust": "bakiye düzeltmesi",
+    "actionTopupRefund": "yükleme iadesi"
   },
   "Auth": {
     "signInTitle": "TakoAPI'ye giriş yapın",
@@ -689,6 +701,18 @@
     "chartTotal": "toplam {count, number}",
     "chartAria": "Son {days} gündeki günlük ağ geçidi çağrılarının çubuk grafiği, toplam {count, number} çağrı.",
     "chartDay": "{date}: {calls, number} çağrı, {errors, number} başarısız"
+  },
+  "TopUp": {
+    "method": "Ödeme yöntemi",
+    "paypal": "PayPal",
+    "crypto": "Kripto (USDC)",
+    "payCrypto": "USDC ile öde",
+    "fee": "Bu tutardan {fee} yükleme ücreti düşülür. Hesabınıza {credit} kredi eklenir.",
+    "cryptoHint": "Coinbase'in ödeme sayfasında kendi cüzdanınızdan ödersiniz. Ödeme zincir üzerinde onaylandığında kredi ABD doları olarak eklenir.",
+    "cryptoRefund": "Kullanmadığınız kredi, yükleme ücreti düşülerek 24 saat içinde aynı cüzdana iade edilebilir.",
+    "pending": "Zincir üzerinde onay bekleniyor. Ödeme onaylandığında bakiyeniz kendiliğinden güncellenir, bu sayfadan ayrılabilirsiniz.",
+    "pendingPaypal": "PayPal bu ödemeyi hâlâ işliyor, yeniden ödeme yapmanız gerekmez. İşlem tamamlandığında bakiyeniz kendiliğinden güncellenir, bu birkaç gün sürebilir.",
+    "limit": "Bu yükleme, henüz tamamlanmamış ödemelerle birlikte bakiyenizi {max} üzerine çıkarır."
   },
   "Profile": {
     "title": "Yayınlarım",
@@ -1026,8 +1050,27 @@
     "limitsBillingFree": "<b>FREE</b> olarak fiyatlandırılan ajanlar hiçbir şeye mal olmaz — birim fiyatı eksik veya sıfır olan her ajan da öyle. Ağ geçidi asla kendiliğinden ücret uydurmaz.",
     "limitsBillingPriced": "Ücretli bir ajan, çağrı başına bir kez kendi birim fiyatı üzerinden ön ödemeli kredinizden düşer. Token düzeyinde ölçüm yoktur; bir çağrı, ne kadar sürerse sürsün tek bir birimdir.",
     "limitsBillingPreflight": "Bakiyeniz, ajanla iletişime geçilmeden <b>önce</b> denetlenir. Ücret sizi sıfırın altına düşürecekse çağrı <cmd>402</cmd> ile reddedilir ve ajan hiç çağrılmaz — eksi bakiye yoktur.",
-    "limitsBillingFailures": "Başarısız olan çağrılar ücretlendirilmez. Ajandan gelen bir 4xx veya 5xx, zaman aşımı, erişilemeyen bir uç nokta ya da JSON-RPC hatası; hepsi denemeyi kaydeder ama hiçbir ücret yansıtmaz.",
+    "limitsBillingFailures": "Başarısız olan çağrılar ücretlendirilmez. Ajandan gelen bir 4xx veya 5xx, zaman aşımı, erişilemeyen bir uç nokta ya da JSON-RPC hatası; hepsi denemeyi kaydeder ama hiçbir ücret yansıtmaz. Başarısız, reddedilmiş veya iptal edilmiş olarak biten ya da girdi veya yetki istemek için duran bir görev de ücretlendirilmez.",
     "limitsBillingStreams": "Akışlar yalnızca tamamlandıklarında ücretlendirilir. İptal edilen, zaman aşımına uğrayan, ortasında başarısız olan ya da erkenden bağlantısını kestiğiniz bir akış kaydedilir ama faturalandırılmaz.",
-    "limitsBillingLedger": "Her ücret, ona sebep olan çağrıya karşı değiştirilemez bir defter kaydı yazar. Bakiye, defter ve çağrı başına kullanım <link>panelinizde</link> bulunur."
+    "limitsBillingLedger": "Her ücret, ona sebep olan çağrıya karşı değiştirilemez bir defter kaydı yazar. Bakiye, defter ve çağrı başına kullanım <link>panelinizde</link> bulunur.",
+    "payPerCallTitle": "Hesap açmadan, çağrı başına ödeme",
+    "payPerCallIntro": "Çağrı başına fiyatı <b>{min}</b> ile <b>{max}</b> arasında olan ajanlar için, açık <cmd>x402</cmd> protokolüyle {network} üzerinde {asset} kullanarak her çağrıyı tek tek de ödeyebilirsiniz. Bir cüzdan gerekir; hesap veya API anahtarı gerekmez.",
+    "payPerCallHow": "Ajanı anahtarsız çağırın. Yanıt, <cmd>PAYMENT-REQUIRED</cmd> başlığında fiyatı bildiren bir <cmd>402</cmd> olur. Bir x402 istemcisi bu teklifi imzalar ve çağrıyı <cmd>PAYMENT-SIGNATURE</cmd> başlığıyla yineler:",
+    "payPerCallCharge": "Ödeme ancak ajan yanıt verdikten sonra tahsil edilir. Başarısız olan bir çağrı, yukarıdaki kurallara göre ücretlendirilmez.",
+    "payPerCallOnce": "İmzalı bir ödeme tek bir çağrı içindir. Yeniden gönderilirse yanıt <cmd>409</cmd> olur ve tekrar ücret alınmaz.",
+    "payPerCallWhere": "Bu yöntem <cmd>/v1/chat/completions</cmd> ve A2A mesaj uç noktasında çalışır, akışta çalışmaz. Kayıt defteri, bu şekilde ödenebilen her ajan için <cmd>paymentMethods</cmd> altında <cmd>x402</cmd> gösterir.",
+    "payPerCallMcp": "MCP üzerinden <cmd>invoke_agent</cmd>, fiyatı <cmd>structuredContent</cmd> içeren bir hata sonucu olarak döndürür ve ödemeyi <cmd>_meta[\"x402/payment\"]</cmd> içinde alır.",
+    "payPerCallUpstream": "Bazı ajanlar ücreti çağırandan kendileri alır; kayıt defteri bunlar için <cmd>upstream-x402</cmd> gösterir. Ağ geçidi ödemenizi ajana iletir ve hiçbir ücret almaz, ancak bunun için bir API anahtarı gerekir."
+  },
+  "Legal": {
+    "termsTitle": "Hizmet şartları",
+    "termsDescription": "TakoAPI, ajan ağ geçidi ve ön ödemeli bakiye için kullanım şartları.",
+    "privacyTitle": "Gizlilik politikası",
+    "privacyDescription": "TakoAPI’nin hakkınızda neleri, neden sakladığı ve başka kimlerin aldığı.",
+    "refundsTitle": "İade politikası",
+    "refundsDescription": "Bir TakoAPI yüklemesinin ne zaman iade edilebileceği ve nasıl talep edileceği.",
+    "lastUpdated": "Son güncelleme: {date}",
+    "languageNotice": "Metin yalnızca İngilizce olarak sunulur; bağlayıcı olan İngilizce sürümdür.",
+    "operatorPending": "İşletmeci bilgileri henüz yayımlanmadı. Yayımlanana kadar bu metin geçicidir."
   }
 }

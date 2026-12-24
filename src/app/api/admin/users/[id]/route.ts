@@ -33,5 +33,6 @@ export async function PATCH(
 
     // No catalog revalidation: role does not appear anywhere in the public catalog.
     return NextResponse.json(user, { headers: NO_STORE_HEADERS });
-  });
+    // Or a session from before a demotion could undo it, and pass that check everywhere else.
+  }, { recheckRole: true });
 }

@@ -528,6 +528,7 @@
     "targetAgent": "agent",
     "targetCategory": "category",
     "targetUser": "user",
+    "targetPayment": "payment",
     "adminNavLabel": "Admin sections",
     "retry": "Retry",
     "close": "Close",
@@ -566,7 +567,18 @@
     "editSkillNamed": "Edit skill {name}",
     "deleteSkillNamed": "Delete skill {name}",
     "editCategoryNamed": "Edit category {name}",
-    "deleteCategoryNamed": "Delete category {name}"
+    "deleteCategoryNamed": "Delete category {name}",
+    "colBalance": "Balance",
+    "adjustCredit": "Adjust credit",
+    "adjustCreditTitle": "Adjust credit",
+    "adjustCreditIntro": "{name} has {balance}. Enter a negative amount to take credit away.",
+    "adjustAmountLabel": "Amount in USD (up to {max, number} either way)",
+    "adjustReasonLabel": "Reason (required, kept in the admin log)",
+    "adjustApply": "Apply",
+    "adjustInsufficient": "The user does not have that much available credit.",
+    "adjustFailed": "The adjustment could not be saved. It is safe to try again.",
+    "actionCreditAdjust": "credit adjustment",
+    "actionTopupRefund": "top-up refund"
   },
   "Auth": {
     "signInTitle": "Sign in to TakoAPI",
@@ -689,6 +701,18 @@
     "chartTotal": "{count, number} total",
     "chartAria": "Bar chart of gateway calls per day over the last {days} days, {count, number} calls in total.",
     "chartDay": "{date}: {calls, number} calls, {errors, number} failed"
+  },
+  "TopUp": {
+    "method": "Payment method",
+    "paypal": "PayPal",
+    "crypto": "Crypto (USDC)",
+    "payCrypto": "Pay with USDC",
+    "fee": "A top-up fee of {fee} is taken out of this amount. You receive {credit} in credit.",
+    "cryptoHint": "You pay from your own wallet on Coinbase's payment page. Credit is added in US dollars once the payment is confirmed on-chain.",
+    "cryptoRefund": "Credit you haven't used can be refunded to the same wallet within 24 hours, minus the top-up fee.",
+    "pending": "Waiting for on-chain confirmation. Your balance updates by itself once the payment is confirmed, so you can leave this page.",
+    "pendingPaypal": "PayPal is still processing this payment, so there is no need to pay again. Your balance updates by itself once it clears, which can take several days.",
+    "limit": "This would take your balance above {max}, counting payments that are still open."
   },
   "Profile": {
     "title": "My listings",
@@ -1026,8 +1050,27 @@
     "limitsBillingFree": "Agents priced <b>FREE</b> cost nothing — and so does any agent whose unit price is missing or zero. The gateway never invents a charge.",
     "limitsBillingPriced": "A priced agent debits your prepaid credit at its unit price, once per call. There is no token-level metering, so a call is one unit however long it runs.",
     "limitsBillingPreflight": "Your balance is checked <b>before</b> the agent is contacted. If the charge would take you below zero the call is refused with a <cmd>402</cmd> and the agent is never called — there is no overdraft.",
-    "limitsBillingFailures": "Calls that fail are not charged. A 4xx or 5xx from the agent, a timeout, an unreachable endpoint or a JSON-RPC error all record the attempt and bill nothing.",
+    "limitsBillingFailures": "Calls that fail are not charged. A 4xx or 5xx from the agent, a timeout, an unreachable endpoint or a JSON-RPC error all record the attempt and bill nothing. Nor is a task that ends failed, rejected or canceled, or that stops to ask for input or authorization.",
     "limitsBillingStreams": "Streams are charged only when they complete. A stream that is aborted, times out, fails mid-flight, or that you disconnect from early is recorded and not billed.",
-    "limitsBillingLedger": "Every charge writes an immutable ledger entry against the invocation that caused it. Balance, ledger and per-call usage are all in your <link>dashboard</link>."
+    "limitsBillingLedger": "Every charge writes an immutable ledger entry against the invocation that caused it. Balance, ledger and per-call usage are all in your <link>dashboard</link>.",
+    "payPerCallTitle": "Pay per call, without an account",
+    "payPerCallIntro": "Agents priced from <b>{min}</b> to <b>{max}</b> per call can also be paid for one call at a time, in {asset} on {network}, using the open <cmd>x402</cmd> protocol. You need a wallet, but no account and no API key.",
+    "payPerCallHow": "Call the agent without a key. The answer is a <cmd>402</cmd> whose <cmd>PAYMENT-REQUIRED</cmd> header states the price. An x402 client signs that offer and repeats the call with a <cmd>PAYMENT-SIGNATURE</cmd> header:",
+    "payPerCallCharge": "The payment is settled only after the agent has answered. A call that fails is not charged, by the same rules as above.",
+    "payPerCallOnce": "One signed payment buys one call. Sending it again is answered with a <cmd>409</cmd> and is not charged again.",
+    "payPerCallWhere": "This works on <cmd>/v1/chat/completions</cmd> and the A2A message endpoint, but not for streaming. The registry lists <cmd>x402</cmd> under <cmd>paymentMethods</cmd> for every agent that can be paid this way.",
+    "payPerCallMcp": "Over MCP, <cmd>invoke_agent</cmd> returns the price as an error result with <cmd>structuredContent</cmd> and takes the payment in <cmd>_meta[\"x402/payment\"]</cmd>.",
+    "payPerCallUpstream": "Some agents charge their callers themselves; the registry lists <cmd>upstream-x402</cmd> for them. The gateway passes your payment on to the agent and charges nothing, but you do need an API key."
+  },
+  "Legal": {
+    "termsTitle": "Terms of service",
+    "termsDescription": "The terms for using TakoAPI, its agent gateway and prepaid credit.",
+    "privacyTitle": "Privacy policy",
+    "privacyDescription": "What TakoAPI stores about you, why, and who else receives it.",
+    "refundsTitle": "Refund policy",
+    "refundsDescription": "When a TakoAPI top-up can be refunded, and how to ask.",
+    "lastUpdated": "Last updated {date}",
+    "languageNotice": "The English version is binding.",
+    "operatorPending": "The operator’s details have not been published yet. This text is provisional until they are."
   }
 }

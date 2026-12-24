@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useCallback, useEffect, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
 import { useAsync, fetchJson } from "@/hooks/useAsync";
-import { Users, Search, ChevronLeft, ChevronRight, Shield, ShieldOff, Loader2 } from "lucide-react";
+import { MAX_ADJUSTMENT_USD } from "@/lib/schemas";
+import { Users, Search, ChevronLeft, ChevronRight, Shield, ShieldOff, Loader2, Wallet } from "lucide-react";
+import Modal from "@/components/ui/Modal";
 
 interface UserItem {
   id: string;
@@ -13,10 +15,22 @@ interface UserItem {
   role: string;
   provider: string | null;
   createdAt: string;
+  // Prisma Decimals arrive as strings.
+  creditBalance: { balanceUsd: string; heldUsd: string } | null;
   _count: {
     skills: number;
     likes: number;
   };
+}
+
+interface Adjustment {
+  user: UserItem;
+  /** One id per opened form: submitting it twice still moves the money once. */
+  requestId: string;
+  amount: string;
+  reason: string;
+  busy: boolean;
+  error: "adjustInsufficient" | "adjustFailed" | null;
 }
 
 interface Pagination {
@@ -28,6 +42,9 @@ interface Pagination {
 
 export default function AdminUsersPage() {
   const t = useTranslations("Admin");
+  const locale = useLocale();
+  const [adjustment, setAdjustment] = useState<Adjustment | null>(null);
+  const closeAdjustment = useCallback(() => setAdjustment(null), []);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -66,6 +83,52 @@ export default function AdminUsersPage() {
       // silently fail, the table keeps showing the server's last known state
     } finally {
       setTogglingRole(null);
+    }
+  };
+
+  const formatUsd = (value: string | undefined) =>
+    new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 6,
+    }).format(Number(value ?? 0));
+
+  const amountUsd = Number(adjustment?.amount);
+  const canAdjust =
+    !!adjustment &&
+    !adjustment.busy &&
+    adjustment.amount.trim() !== "" &&
+    Number.isFinite(amountUsd) &&
+    amountUsd !== 0 &&
+    Math.abs(amountUsd) <= MAX_ADJUSTMENT_USD &&
+    adjustment.reason.trim().length >= 5;
+
+  const submitAdjustment = async () => {
+    if (!adjustment || !canAdjust) return;
+    setAdjustment({ ...adjustment, busy: true, error: null });
+    try {
+      const res = await fetch(`/api/admin/users/${adjustment.user.id}/credit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          requestId: adjustment.requestId,
+          amountUsd,
+          reason: adjustment.reason,
+        }),
+      });
+      if (res.ok) {
+        setAdjustment(null);
+        reload();
+        return;
+      }
+      setAdjustment({
+        ...adjustment,
+        busy: false,
+        error: res.status === 409 ? "adjustInsufficient" : "adjustFailed",
+      });
+    } catch {
+      // The outcome is unknown; the same requestId makes trying again safe.
+      setAdjustment({ ...adjustment, busy: false, error: "adjustFailed" });
     }
   };
 
@@ -114,6 +177,7 @@ export default function AdminUsersPage() {
                 <th className="text-start px-4 py-3 font-medium text-gray-600">{t("colEmail")}</th>
                 <th className="text-start px-4 py-3 font-medium text-gray-600">{t("colRole")}</th>
                 <th className="text-start px-4 py-3 font-medium text-gray-600">{t("colProvider")}</th>
+                <th className="text-end px-4 py-3 font-medium text-gray-600">{t("colBalance")}</th>
                 <th className="text-center px-4 py-3 font-medium text-gray-600">{t("colSkills")}</th>
                 <th className="text-center px-4 py-3 font-medium text-gray-600">{t("colLikes")}</th>
                 <th className="text-start px-4 py-3 font-medium text-gray-600">{t("colJoined")}</th>
@@ -123,7 +187,7 @@ export default function AdminUsersPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={8} className="py-16 text-center">
+                  <td colSpan={9} className="py-16 text-center">
                     <div className="flex items-center justify-center gap-2 text-gray-600">
                       <Loader2 className="h-5 w-5 animate-spin" />
                       {t("loadingUsers")}
@@ -132,7 +196,7 @@ export default function AdminUsersPage() {
                 </tr>
               ) : error ? (
                 <tr>
-                  <td colSpan={8} className="py-16 text-center">
+                  <td colSpan={9} className="py-16 text-center">
                     <p className="text-sm text-gray-600 mb-3">{t("somethingWentWrong")}</p>
                     <button
                       onClick={reload}
@@ -144,7 +208,7 @@ export default function AdminUsersPage() {
                 </tr>
               ) : users.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-16 text-center text-gray-600">
+                  <td colSpan={9} className="py-16 text-center text-gray-600">
                     {t("noUsersFound")}
                   </td>
                 </tr>
@@ -184,10 +248,29 @@ export default function AdminUsersPage() {
                     <td className="px-4 py-3">
                       <span className="text-xs text-gray-600 capitalize">{user.provider || t("providerCredentials")}</span>
                     </td>
+                    <td className="px-4 py-3 text-end tabular-nums text-gray-700">
+                      {formatUsd(user.creditBalance?.balanceUsd)}
+                    </td>
                     <td className="px-4 py-3 text-center text-gray-700">{user._count.skills}</td>
                     <td className="px-4 py-3 text-center text-gray-700">{user._count.likes}</td>
                     <td className="px-4 py-3 text-gray-600">{formatDate(user.createdAt)}</td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-3 text-center whitespace-nowrap">
+                      <button
+                        onClick={() =>
+                          setAdjustment({
+                            user,
+                            requestId: crypto.randomUUID(),
+                            amount: "",
+                            reason: "",
+                            busy: false,
+                            error: null,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-xs px-3 py-1.5 me-2 rounded-lg font-medium transition-colors bg-gray-100 text-gray-700 hover:bg-gray-200"
+                      >
+                        <Wallet className="h-3 w-3" />
+                        {t("adjustCredit")}
+                      </button>
                       <button
                         onClick={() => toggleRole(user.id, user.role)}
                         disabled={togglingRole === user.id}
@@ -276,6 +359,72 @@ export default function AdminUsersPage() {
           </div>
         )}
       </div>
+
+      {adjustment && (
+        <Modal
+          titleId="adjust-credit-title"
+          title={t("adjustCreditTitle")}
+          onClose={closeAdjustment}
+          footer={
+            <>
+              <button
+                onClick={closeAdjustment}
+                className="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+              >
+                {t("cancel")}
+              </button>
+              <button
+                onClick={submitAdjustment}
+                disabled={!canAdjust}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-purple-600 rounded-lg hover:bg-purple-700 disabled:opacity-50"
+              >
+                {adjustment.busy && <Loader2 className="h-4 w-4 animate-spin" />}
+                {t("adjustApply")}
+              </button>
+            </>
+          }
+        >
+          <p className="text-sm text-gray-600 mb-4">
+            {t("adjustCreditIntro", {
+              name: adjustment.user.name || adjustment.user.email,
+              balance: formatUsd(adjustment.user.creditBalance?.balanceUsd),
+            })}
+          </p>
+          <label htmlFor="adjust-amount" className="block text-sm font-medium text-gray-700 mb-1">
+            {t("adjustAmountLabel", { max: MAX_ADJUSTMENT_USD })}
+          </label>
+          <input
+            id="adjust-amount"
+            type="number"
+            step="0.01"
+            min={-MAX_ADJUSTMENT_USD}
+            max={MAX_ADJUSTMENT_USD}
+            autoFocus
+            value={adjustment.amount}
+            // After a failure of unknown outcome the first attempt may have gone through, so
+            // only the identical request may be repeated. Reopen the form to change it.
+            disabled={adjustment.error === "adjustFailed"}
+            onChange={(e) => setAdjustment({ ...adjustment, amount: e.target.value })}
+            className="w-full px-3 py-2 mb-4 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+          />
+          <label htmlFor="adjust-reason" className="block text-sm font-medium text-gray-700 mb-1">
+            {t("adjustReasonLabel")}
+          </label>
+          <textarea
+            id="adjust-reason"
+            rows={3}
+            maxLength={500}
+            value={adjustment.reason}
+            onChange={(e) => setAdjustment({ ...adjustment, reason: e.target.value })}
+            className="w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+          />
+          {adjustment.error && (
+            <p role="alert" className="mt-3 text-sm text-red-700">
+              {t(adjustment.error)}
+            </p>
+          )}
+        </Modal>
+      )}
     </div>
   );
 }
