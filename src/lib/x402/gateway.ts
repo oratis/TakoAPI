@@ -35,11 +35,7 @@ export function x402Request(headers: Headers): X402Request | null {
   return config && { config, signature: headers.get("payment-signature") };
 }
 
-/**
- * A keyless caller has nothing else to be limited by. Runs before any lookup or verification.
- * The IP is whatever the caller claims, so these buckets need a prefix of their own: sharing
- * one with the payers' would let anybody use up a payer's allowance by claiming its address.
- */
+/** A keyless caller has nothing else to be limited by. Runs before any lookup or verification. */
 export function x402IpLimit(req: NextRequest) {
   return checkRateLimit(req, { key: "x402-ip", windowMs: 60_000, max: 60 });
 }
@@ -48,9 +44,9 @@ const PAYER_LIMIT_PER_MINUTE = 60;
 
 /**
  * Verifications a minute for everybody together. Each is a request to the facilitator on our
- * account, made for a caller who has proven nothing: the IP limit above holds back only those
- * who are honest about their address. Beyond this we would run into the facilitator's own
- * limit, which settlements and crypto top-ups share.
+ * account, made for a caller who has proven nothing, and the IP limit above does not hold back
+ * one with many addresses. Beyond this we would run into the facilitator's own limit, which
+ * settlements and crypto top-ups share.
  */
 const VERIFY_LIMIT_PER_MINUTE = 600;
 

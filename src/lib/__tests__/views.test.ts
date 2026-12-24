@@ -21,7 +21,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/lib/ratelimit", () => ({ extractClientIp }));
+vi.mock("@/lib/clientIp", () => ({ extractClientIp }));
 
 import { pruneSkillViewEvents, recordSkillView } from "@/lib/views";
 

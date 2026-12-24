@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AuthorizationFate } from "@/lib/x402/chain";
@@ -79,7 +79,7 @@ describe.skipIf(!url)("x402 against Postgres", () => {
       new NextRequest("https://takoapi.example/v1", {
         method: "POST",
         body: JSON.stringify({ text: "hi" }),
-        headers: { "x-forwarded-for": randomUUID(), ...headers },
+        headers: { "x-forwarded-for": `10.${randomBytes(3).join(".")}`, ...headers },
       }),
       { params: Promise.resolve({ slug: tag }) }
     );

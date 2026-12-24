@@ -23,6 +23,7 @@ vi.mock("@/lib/billing", async (original) => ({
   reserveCredit: stubs.reserve,
 }));
 
+import { extractClientIp } from "@/lib/clientIp";
 import { TAKOAPI_ORIGIN } from "@/lib/mcp/tools";
 import { POST as gateway } from "../../v1/agents/[slug]/message/route";
 import { POST as mcp } from "../route";
@@ -30,6 +31,8 @@ import { POST as mcp } from "../route";
 const KEY = { authorization: "Bearer tako_live_x" };
 const agentCalls = vi.fn();
 const gatewayCalls = vi.fn();
+/** The address our own server calls the gateway from. */
+const EGRESS_IP = "198.51.100.1";
 let facilitator: MockFacilitator;
 let buyer: ReturnType<typeof newBuyer>;
 
@@ -82,6 +85,7 @@ beforeEach(() => {
   vi.stubEnv("X402_FACILITATOR_URL", FACILITATOR_URL);
   vi.stubEnv("TAKO_COUNTRY_HEADER", "x-country");
   vi.stubEnv("NEXTAUTH_URL", "https://takoapi.example");
+  vi.stubEnv("NEXTAUTH_SECRET", "test-secret");
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url.startsWith(FACILITATOR_URL)) {
       return facilitator.handle(url, JSON.parse(String(init.body)), new Headers(init.headers));
@@ -91,8 +95,9 @@ beforeEach(() => {
     const lost = await gatewayCalls(new Headers(init.headers));
     if (lost) return lost;
     const headers = new Headers(init.headers);
-    // As the load balancer does: it says where *this* request comes from, our own server.
+    // As the proxy does: it says where *this* request comes from, our own server.
     headers.set("x-country", "US");
+    headers.append("x-forwarded-for", EGRESS_IP);
     return gateway(new NextRequest(url, { method: "POST", body: String(init.body), headers }), {
       params: Promise.resolve({ slug }),
     });
@@ -209,8 +214,15 @@ describe("invoke_agent paid with x402", () => {
   });
 
   it("tells the gateway who is calling, so that callers do not share one rate limit", async () => {
+    const limitedAs = () => extractClientIp(stubs.limit.mock.calls.find(([, { key }]) => key === "x402-ip")![0]);
+    await invoke(undefined, { "x-forwarded-for": "192.0.2.77, 203.0.113.7" });
+    expect(limitedAs()).toBe("203.0.113.7");
+
+    // Without a secret there is nothing to sign with. The gateway then goes by the proxy.
+    stubs.limit.mockClear();
+    vi.stubEnv("NEXTAUTH_SECRET", "");
     await invoke();
-    expect(gatewayCalls.mock.lastCall![0].get("x-forwarded-for")).toBe("203.0.113.7");
+    expect(limitedAs()).toBe(EGRESS_IP);
   });
 
   it("says in the tool description that it can be paid", async () => {

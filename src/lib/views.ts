@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { extractClientIp } from "@/lib/ratelimit";
+import { extractClientIp } from "@/lib/clientIp";
 
 // Skill view counting with per-visitor-per-day deduplication.
 //

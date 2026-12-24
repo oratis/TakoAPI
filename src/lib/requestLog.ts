@@ -1,7 +1,7 @@
 import { createHash } from "crypto";
 import type { NextRequest, NextResponse } from "next/server";
 import { prisma } from "./prisma";
-import { extractClientIp } from "./ratelimit";
+import { extractClientIp } from "./clientIp";
 
 let warnedNoSalt = false;
 
@@ -10,10 +10,7 @@ let warnedNoSalt = false;
  * in place of the address itself.
  *
  * The old column stored the raw IP: personal data, kept forever (nothing purged
- * this table), on a db-f1-micro with a 10 GB disk. It also served no purpose it
- * could be trusted for, because the value comes from the first element of a
- * caller-supplied X-Forwarded-For — a privacy liability that was not usable as
- * evidence either.
+ * this table), on a db-f1-micro with a 10 GB disk.
  *
  * A digest keeps what the column was actually good for ("were these two requests
  * from the same source?") and drops what it was not. The UTC date is mixed into the

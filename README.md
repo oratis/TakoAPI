@@ -162,6 +162,7 @@ copies — the plugin, the three npx installer assets, and the heredoc inside
 | `NEXTAUTH_SECRET` | Random secret for NextAuth sessions |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth (optional) |
 | `APPLE_CLIENT_ID` / `APPLE_CLIENT_SECRET` | Apple OAuth (optional) |
+| `TAKO_TRUSTED_PROXIES` | Which entry of `X-Forwarded-For`, counted from the right, is the client that per-IP rate limits apply to. `1` (default) for Cloud Run on its own, `2` behind a Google external Application Load Balancer (optional) |
 | `GITHUB_TOKEN` | Raises the GitHub API rate limit for the scraper scripts (optional) |
 | `GOOGLE_SITE_VERIFICATION` | Google Search Console verification token(s) for the `google-site-verification` meta tag; comma-separated for multiple (optional) |
 

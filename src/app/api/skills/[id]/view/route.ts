@@ -11,9 +11,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
 
   // Unauthenticated write, so it needs a ceiling. The budget is per SKILL rather
-  // than per caller: the dedupe key inside recordSkillView is derived from headers
-  // the caller controls, so a per-caller budget could be rotated away, while a
-  // per-skill one bounds how fast any single counter can be inflated no matter how
+  // than per caller: the dedupe key inside recordSkillView includes the user agent,
+  // which the caller controls, and a caller can have many addresses, while a
+  // per-skill budget bounds how fast any single counter can be inflated no matter how
   // many sources push it. 60/minute is far above what a real page produces (one
   // POST per visitor per render) and far below what makes the number meaningless.
   const rl = await checkRateLimit(req, {

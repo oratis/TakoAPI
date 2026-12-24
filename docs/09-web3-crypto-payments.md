@@ -300,6 +300,7 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 | 变量 | 用途 | 缺省行为 |
 |---|---|---|
 | `TAKO_COUNTRY_HEADER` | 负载均衡写入的国家代码请求头名称。设置前先把 Cloud Run 的入口限制为 `internal-and-cloud-load-balancing`，否则调用方可以直连 `run.app` 地址，自己填国家代码 | 生产环境视为未知地区，**不提供任何加密支付** |
+| `TAKO_TRUSTED_PROXIES` | 调用方地址在 `X-Forwarded-For` 里是倒数第几个，按 IP 的限流用它。**加负载均衡时必须同时设为 `2`**，否则所有人共用负载均衡器的地址，也就共用一份额度；同样要先限制入口 | `1`，适合直连 Cloud Run |
 | `TAKO_CRYPTO_BLOCKED_COUNTRIES` | 不提供加密支付的国家，逗号分隔 | `CN` |
 | `CDP_API_KEY_ID` / `CDP_API_KEY_SECRET`（密钥） | Checkouts 与 facilitator 鉴权 | 不显示加密充值；x402 只能用测试网 |
 | `COINBASE_WEBHOOK_SECRET`（密钥） | webhook 验签 | 拒绝所有 webhook，只靠对账补上 |
