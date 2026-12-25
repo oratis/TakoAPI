@@ -38,8 +38,8 @@ function bearerToken(req: NextRequest): string | undefined {
 
 /**
  * What x402 needs to know about this caller, or undefined when they may not use it. The
- * gateway makes the same check, but on the request we send it, which comes from this server
- * and says nothing about where the caller is.
+ * gateway makes the same check, but on the request we send it. That one comes from this
+ * server, so it has to be told who and where the caller is.
  */
 function x402Context(req: NextRequest, params?: Record<string, unknown>): ToolContext["x402"] {
   if (!x402Enabled() || !cryptoAllowedFrom(req.headers)) return undefined;
