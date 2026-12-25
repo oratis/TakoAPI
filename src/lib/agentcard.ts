@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lookup } from "node:dns/promises";
+import type { A2AVersion } from "@prisma/client";
 
 // ── A2A AgentCard parsing ────────────────────────────────────────────────
 // Fetches and validates an A2A AgentCard (the canonical machine-readable
@@ -36,6 +37,7 @@ const AgentCardSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(10_000).optional().nullable(),
   url: z.string().url().max(1000).optional(), // service endpoint
+  protocolVersion: z.string().optional().catch(undefined), // of `url`; A2A 1.0 has it per interface
   // An entry we cannot read is passed over; it does not make the card invalid.
   supportedInterfaces: z.array(AgentInterfaceSchema.nullable().catch(null)).optional().catch(undefined),
   version: z.string().max(50).optional(),
@@ -56,6 +58,8 @@ export type ParsedAgentCard = {
   name: string;
   description: string;
   endpointUrl: string;
+  /** The A2A version to call `endpointUrl` with. */
+  a2aVersion: A2AVersion;
   cardUrl: string;
   streaming: boolean;
   pushNotify: boolean;
@@ -181,20 +185,32 @@ function declaresX402(extensions: unknown[] | undefined): boolean {
   });
 }
 
+/** Anything but 1.x is called as 0.3, which is also what A2A 1.0 says a missing version means. */
+function versionOf(protocolVersion: string | undefined): A2AVersion {
+  return protocolVersion && /^1(\.|$)/.test(protocolVersion) ? "V1_0" : "V0_3";
+}
+
 /**
- * The JSON-RPC endpoint an A2A 1.0 card declares. The gateway sends 0.3 requests
- * (`message/send`), so an interface for that version goes first.
+ * Where to call the agent, and with which version. An agent that offers both is called with
+ * 0.3, which needs no translation. The top-level `url` counts only on a card that is itself
+ * 0.3: on a 1.0 card it is a leftover, and may be the 1.0 endpoint or just the home page.
  */
-function interfaceUrl(interfaces: z.infer<typeof AgentCardSchema>["supportedInterfaces"]): string | undefined {
-  const rpc = (interfaces ?? []).filter((i) => i?.protocolBinding.toUpperCase() === "JSONRPC");
-  return (rpc.find((i) => i?.protocolVersion?.startsWith("0.3")) ?? rpc[0])?.url;
+function endpointOf(
+  card: z.infer<typeof AgentCardSchema>,
+  cardUrl: string
+): Pick<ParsedAgentCard, "endpointUrl" | "a2aVersion"> {
+  if (card.url && card.protocolVersion?.startsWith("0.")) return { endpointUrl: card.url, a2aVersion: "V0_3" };
+  const rpc = (card.supportedInterfaces ?? []).filter((i) => i?.protocolBinding.toUpperCase() === "JSONRPC");
+  const chosen = rpc.find((i) => i?.protocolVersion?.startsWith("0.3")) ?? rpc[0];
+  if (chosen) return { endpointUrl: chosen.url, a2aVersion: versionOf(chosen.protocolVersion) };
+  return { endpointUrl: card.url || originOf(cardUrl), a2aVersion: versionOf(card.protocolVersion) };
 }
 
 function normalize(card: z.infer<typeof AgentCardSchema>, cardUrl: string): ParsedAgentCard {
   return {
     name: card.name,
     description: card.description || "",
-    endpointUrl: card.url || interfaceUrl(card.supportedInterfaces) || originOf(cardUrl),
+    ...endpointOf(card, cardUrl),
     cardUrl,
     streaming: !!card.capabilities?.streaming,
     pushNotify: !!card.capabilities?.pushNotifications,
