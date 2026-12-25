@@ -32,7 +32,7 @@ const KEY = { authorization: "Bearer tako_live_x" };
 const agentCalls = vi.fn();
 const gatewayCalls = vi.fn();
 /** The address our own server calls the gateway from. */
-const EGRESS_IP = "198.51.100.1";
+const EGRESS_IP = "34.96.0.1";
 let facilitator: MockFacilitator;
 let buyer: ReturnType<typeof newBuyer>;
 
@@ -228,6 +228,38 @@ describe("invoke_agent paid with x402", () => {
   it("says in the tool description that it can be paid", async () => {
     const { tools } = await rpc("tools/list", {});
     expect(tools.find((t: { name: string }) => t.name === "invoke_agent").description).toContain("x402/payment");
+  });
+});
+
+describe("in production, where the country comes from the caller's address", () => {
+  const from = (address: string) => ({ "x-country": "US", "x-forwarded-for": `8.8.8.8, ${address}` });
+
+  beforeEach(() => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("TAKO_COUNTRY_HEADER", undefined);
+    vi.stubEnv("X402_NETWORK", "eip155:84532");
+  });
+
+  it("sells a call to somebody abroad", async () => {
+    const abroad = from("2607:f8b0:4005:80a::200e");
+    const paid = await invoke(await pay(await invoke(undefined, abroad)), abroad);
+    expect(paid.isError).toBeUndefined();
+    expect(paid.content[0].text).toContain("the agent's answer");
+    expect(facilitator.calls.settle).toBe(1);
+  });
+
+  it.each([
+    ["in mainland China", "114.114.114.114"],
+    ["in mainland China, over IPv6", "240e:45c:1:2::3"],
+    ["at an address that says nothing", "10.0.0.1"],
+  ])("does not offer it to somebody %s", async (_where, address) => {
+    const payment = await pay(await invoke(undefined, from("8.8.8.8")));
+    gatewayCalls.mockClear();
+    const refused = await invoke(payment, from(address));
+    expect(refused.structuredContent).toBeUndefined();
+    expect(refused.content[0].text).toContain("needs your TakoAPI key");
+    expect(gatewayCalls).not.toHaveBeenCalled();
+    expect(facilitator.calls.settle).toBe(0);
   });
 });
 

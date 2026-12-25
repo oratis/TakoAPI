@@ -1,9 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
-import type { NextRequest } from "next/server";
 
 // Who is calling, as far as an address can say: what per-IP rate limits, request-log
-// digests and view counts are keyed on.
+// digests and view counts are keyed on, and what decides where crypto payment is offered.
 //
 // Proxies append to X-Forwarded-For, so it reads left to right from "whatever the caller
 // sent" to "what our own infrastructure saw". Only the right-hand end can be trusted, and
@@ -15,6 +14,8 @@ import type { NextRequest } from "next/server";
 // The second is documented (https://docs.cloud.google.com/load-balancing/docs/https). The
 // first is not: Google's Cloud Run pages do not mention the header, so it rests on what
 // Cloud Run is seen to do.
+
+type WithHeaders = { headers: Headers };
 
 /**
  * TAKO_TRUSTED_PROXIES: how many entries from the right the client's address is. 1 is
@@ -65,10 +66,10 @@ function callerAddress(raw: string): string | null {
  * something that is not an address. There is no falling back to another entry or header, as
  * those are the caller's own words. In local development Next fills in the socket's address.
  *
- * Good for limiting and counting, not for identifying: many people can share one address,
- * and one person can have many.
+ * Good for limiting, counting and telling a country, not for identifying: many people can
+ * share one address, and one person can have many.
  */
-export function extractClientIp(req: NextRequest): string {
+export function extractClientIp(req: WithHeaders): string {
   const relayed = verifyRelayed(req.headers.get(RELAY_HEADER));
   if (relayed) return relayed;
   const chain = req.headers.get("x-forwarded-for")?.split(",") ?? [];
@@ -86,7 +87,7 @@ function sign(address: string): string | null {
 }
 
 /** Headers that make `extractClientIp` on our own server see the caller of `req`. Never send them elsewhere. */
-export function relayClientIp(req: NextRequest): Record<string, string> {
+export function relayClientIp(req: WithHeaders): Record<string, string> {
   const address = extractClientIp(req);
   const signature = sign(address);
   return signature ? { [RELAY_HEADER]: `${address} ${signature}` } : {};

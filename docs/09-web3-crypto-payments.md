@@ -1,7 +1,7 @@
 # 任务 9：Web3 / 加密货币支付接入方案（2026-12-22）
 
 > 目标：给 TakoAPI **每一个涉及资金的环节**定出加密支付的接法，并说明先后顺序和前置条件。
-> 状态：**2026-12-22 起按本文推荐项施工**，9A–9D 的代码已完成，加密支付默认全部关闭；9E 等律师结论，9F 按需。§3.1、§3.2 已修复。
+> 状态：**2026-12-22 起按本文推荐项施工**，9A–9D 已上线，加密支付仍全部关闭；9E 等律师结论，9F 按需。§3.1、§3.2 已修复。
 > 上线仍取决于 [§9 决策清单](#9-待决策清单) 的 C1（收款主体）与 C3（首批付费 agent）。
 > 基线：`main` @ `d8613b80`。外部资料查阅于 2026-12-22，链接附在对应位置；标 ⚠️ 的只有二手来源或搜索摘要，没有核对到原文。
 
@@ -261,7 +261,11 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 - **制裁筛查**由 Coinbase 和 CDP 完成；P4 打款前要对收款方单独筛查。
 - **退款只退回原付款钱包**，不接受用户另填地址，避免被用来洗钱。
 - **记账**：每笔保存美元金额、币种、网络、`txHash` 和时间。
-- **地理限制需要可靠的国家信息。** 应用现在没有读取这类请求头，要先确认入口层能否提供。语言不能代替地区。
+- **地理限制需要可靠的国家信息。** 语言不能代替地区。生产环境用访客的 IP 地址查随代码发布的地址表（[`cn-ranges.json`](../src/lib/geo/cn-ranges.json)），不向第三方发送访客地址：
+  - 地址取自 `X-Forwarded-For` 里由我们自己的入口写入的那一项，调用方伪造不了；经 MCP 转发的调用按真正的调用方判断；
+  - 地址表来自 [APNIC 的分配记录](https://ftp.apnic.net/stats/apnic/delegated-apnic-latest)，只收大陆（`CN`），不含港澳台；内网、保留地址和查不出来源的地址一律不提供；
+  - 它说明地址**分配给了谁**，不保证人在哪里。VPN 和中国公司在境外登记的地址识别不出来，换成负载均衡的国家信息也一样；
+  - 分配会变动，每 3–6 个月运行一次 `node scripts/update-cn-ranges.mjs`，看过差异后提交并部署。
 
 ---
 
@@ -278,30 +282,31 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 | **9E 发布者结算** | 收入账、`Payout`、身份与税务资料、打款 | 律师结论到位；收入、打款、平台费三方对平 |
 | **9F 按需** | Solana、`batch-settlement`、流式、MPP | 有真实需求再启动 |
 
-**9A 进度（2026-12-22）**：代码已完成，未部署。上线前还需要：
+**9A 进度（2026-12-25）**：已上线，迁移已应用，`takoapi-ledger-reconcile` 已建立。还需要：
 
-- 依次应用迁移 `016_credit_hold`、`017_payment_rails`，再部署代码；
-- 用 `scripts/configure-catalog-schedules.py` 建立 `takoapi-ledger-reconcile`，并为 `event="ledger_reconciliation"`、`severity="ERROR"` 配告警（见 [06](06-cron-schedule.md)）；
+- 为 `event="ledger_reconciliation"`、`severity="ERROR"` 配告警（见 [06](06-cron-schedule.md)）；
 - 填写 `OPERATOR`，并请律师审阅三个条款页；
 - 验收标准中的「至少 1 个付费 agent 上架并有真实调用」尚未满足（C3）。
 
 9B 与 9C 互不依赖。若首批付费 agent 的调用方主要是其他 agent，可以先做 9C。
 
-**9B–9D 进度（2026-12-22）**：代码已完成，默认关闭，未部署。入账、退款、x402 结算和对账的 SQL 都在真实 Postgres 上测过，付款流程用模拟的 PayPal、Coinbase 和 facilitator 跑过端到端。**没有连过真实的 Coinbase、PayPal 沙盒，也没有在测试网结算过真实付款**，见下面的「手工验收」。上线前还需要：
+**9B–9D 进度（2026-12-25）**：代码已上线，迁移 `016`–`018` 已应用，`takoapi-payments` 和 `takoapi-x402-reconcile` 已建立。**加密支付仍然关闭**：生产环境没有 CDP 密钥，也没有打开 `X402_ENABLED`。
 
-- 依次应用迁移 `016_credit_hold`、`017_payment_rails`、`018_agent_payment_mode`，**再**部署代码。网关、账单页和 PayPal 充值都依赖新表和新列；
-- 用 `scripts/configure-catalog-schedules.py` 建立 `takoapi-payments` 和 `takoapi-x402-reconcile`（见 [06](06-cron-schedule.md)）；
-- 完成手工验收；
-- 确认应用的数据库角色对新表 `CreditHold`、`PaymentIntent`、`X402Payment` 有读写权限。迁移由管理员角色执行，新表属于管理员；没有授权时账单页、充值和付费调用都会失败；
+入账、退款、x402 结算和对账的 SQL 都在真实 Postgres 上测过，付款流程用模拟的 PayPal、Coinbase 和 facilitator 跑过端到端。**没有连过真实的 Coinbase、PayPal 沙盒，也没有结算过一笔真实的 x402 付款**，见下面的「手工验收」。开启前还需要：
+
+- 填写 `OPERATOR`；
+- 把 CDP 密钥存入 Secret Manager；
+- 至少一个单价在 $0.02–$1.00 之间的 agent（C3）；
+- 完成手工验收。跳过的话，第一笔真实付款就是首次完整验证，先由自己付一笔最小金额并确认到账；
 - 在 PayPal 后台核对旧的电子支票（eCheck）付款：旧版本在钱到账前就入账，新代码不会回头找出它们。
 
 **配置**：密钥进 Secret Manager，其余为普通环境变量。先创建密钥再绑定到服务，绑定不存在的密钥会让部署失败。
 
 | 变量 | 用途 | 缺省行为 |
 |---|---|---|
-| `TAKO_COUNTRY_HEADER` | 负载均衡写入的国家代码请求头名称。设置前先把 Cloud Run 的入口限制为 `internal-and-cloud-load-balancing`，否则调用方可以直连 `run.app` 地址，自己填国家代码 | 生产环境视为未知地区，**不提供任何加密支付** |
+| `TAKO_COUNTRY_HEADER` | 可选。改用负载均衡写入的国家代码，填请求头名称。设置前先把 Cloud Run 的入口限制为 `internal-and-cloud-load-balancing`，否则调用方可以直连 `run.app` 地址，自己填国家代码 | 按 IP 地址表判断，见 [§7](#7-合规) |
 | `TAKO_TRUSTED_PROXIES` | 调用方地址在 `X-Forwarded-For` 里是倒数第几个，按 IP 的限流用它。**加负载均衡时必须同时设为 `2`**，否则所有人共用负载均衡器的地址，也就共用一份额度；同样要先限制入口 | `1`，适合直连 Cloud Run |
-| `TAKO_CRYPTO_BLOCKED_COUNTRIES` | 不提供加密支付的国家，逗号分隔 | `CN` |
+| `TAKO_CRYPTO_BLOCKED_COUNTRIES` | 不提供加密支付的国家，逗号分隔。地址表只认得 `CN`：没有设 `TAKO_COUNTRY_HEADER` 时填入其他国家，会对**所有人**停止提供，并记 `crypto_country_config` | `CN` |
 | `CDP_API_KEY_ID` / `CDP_API_KEY_SECRET`（密钥） | Checkouts 与 facilitator 鉴权 | 不显示加密充值；x402 只能用测试网 |
 | `COINBASE_WEBHOOK_SECRET`（密钥） | webhook 验签 | 拒绝所有 webhook，只靠对账补上 |
 | `COINBASE_CHECKOUTS_URL` | 改用沙盒 `https://business.coinbase.com/sandbox/api/v1/checkouts` | 正式环境 |
@@ -329,6 +334,7 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 | `payment_webhook_rejected`、`payment_provider_error` | 持续出现说明密钥或配置有误 | 检查 webhook 密钥与 CDP 凭据 |
 | `payment_sandbox_in_production` | 生产环境在用沙盒，测试币会换成真实余额 | 立即移除 `COINBASE_CHECKOUTS_URL` |
 | `x402_config`（ERROR） | x402 已打开但配置不全，没有启用 | 按消息内容补配置 |
+| `crypto_country_config`（ERROR） | 要求屏蔽的国家里有地址表不认得的，加密支付已对所有人停止 | 改 `TAKO_CRYPTO_BLOCKED_COUNTRIES`，或改用 `TAKO_COUNTRY_HEADER` |
 | `x402_verify_unavailable`、`x402_claim_failed` | facilitator 或数据库不可用，付款被拒，买家没有被扣款 | 查服务状态 |
 | `x402_settle_failed`（ERROR，`reason` 为 `facilitator_refused_*`） | facilitator 在处理付款前就拒绝了我们：凭据失效、额度用完或账户缺少付款方式。每一笔都会失败，买家没有被扣款 | 到 CDP Portal 查账户 |
 | `x402_settle_pending` 持续出现 | 结算没有明确结果，答复已交给买家，等对账查证 | 查 facilitator 状态；对账仍查不到时看 `x402-reconcile` 的日志 |
@@ -359,7 +365,7 @@ model X402Payment {                         // 一次按次付款（P2 / P3）�
 - 退款只有管理员接口，没有后台按钮；`intentId` 要到 `PaymentIntent` 表里查。
 - 中文页面不显示加密支付，但页面源码的翻译数据里仍有这些文字。
 - `paymentMode` 为 `UPSTREAM_X402` 的 agent 不由我们收费，设了单价也不生效，要收费须同时改回默认模式。
-- MCP 付费调用会再请求一次自己的网关，负载均衡给这个内部请求标什么国家还没有在线上验证。标成未知时，MCP 上不会提供 x402。
+- MCP 付费调用会再请求一次自己的网关。按 IP 地址表判断时，真正的调用方地址会签名后带过去；改用 `TAKO_COUNTRY_HEADER` 时，负载均衡给这个内部请求标什么国家还没有验证，标成未知则 MCP 上不会提供 x402。
 
 ---
 
