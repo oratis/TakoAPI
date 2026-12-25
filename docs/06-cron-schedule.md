@@ -7,7 +7,7 @@
 | Job | 端点 | 建议频率 | 参数 | 落库策略 |
 |-----|------|----------|------|----------|
 | `takoapi-scrape-agents` | `GET /api/cron/scrape-agents` | 每日 06:00 UTC | `?pages=1&minStars=200&max=2000` | PROJECT 直接 APPROVED；admin REJECT/DISABLE 的 slug 会被跳过 |
-| `takoapi-import-hosted` | `GET /api/cron/import-hosted` | 每日 07:00 UTC | `?max=0`（不限） | HOSTED 落 PENDING，待 `/admin/agents` 审核；跨域变更也降级 PENDING |
+| `takoapi-import-hosted` | `GET /api/cron/import-hosted` | 每日 07:00 UTC | `?max=0`（不限） | HOSTED 落 PENDING，待 `/admin/agents` 审核；同名异域时，原卡片仍在线则跳过，已失效才更新并降级 PENDING |
 | `takoapi-github-check` | `POST /api/cron/check-github` | 每周日 02:00 UTC | —— | 探测 skill 的 GitHub 链接是否 404，写 `ghStatus`/`ghCheckedAt` |
 | `takoapi-health` | `GET /api/cron/health` | 每小时 | —— | 更新 `healthStatus`/`healthCheckedAt`，状态**翻转**时追加 `AgentHealthCheck` |
 | `takoapi-weekly-digest` | `POST /api/cron/weekly-digest` | 每周一 09:00 UTC | —— | 给已验证订阅者发周报 |
@@ -30,7 +30,7 @@
 
 从已验证的主分支运行 `bash scripts/deploy-sync-job.sh`。脚本构建同一个固定版本的镜像，将 ClawSkills 同步和 GitHub Skills 采集分别部署为 Cloud Run Job，然后根据 `scripts/configure-catalog-schedules.py` 更新 Cloud Scheduler。仅恢复调度时运行 `python3 scripts/configure-catalog-schedules.py`。下一次调度不依赖本地电脑。
 
-GitHub Skills 每天 05:00 UTC 运行。两个采集作业仅从 Secret Manager 获取运行时数据库配置。GitHub Skills 使用项目的 GitHub 凭据，按来源和标识更新元数据。显示名称允许重复。Hosted Agent 由社区注册表发现后进入既有审核流程。执行记录与新增数可在 Cloud Run Jobs 和 Cloud Logging 查看。
+GitHub Skills 每天 05:00 UTC 运行。两个采集作业仅从 Secret Manager 获取运行时数据库配置。GitHub Skills 使用项目的 GitHub 凭据，按来源和标识更新元数据。显示名称允许重复。Hosted Agent 由社区注册表发现后进入既有审核流程。来源是 a2aregistry.org 的公开 API（`https://a2aregistry.org/api/agents`，逐页读取），只取健康、卡片合规且通过对方每日调用探测的 Agent；2026-12-23 之前读取的是该项目仓库里的 `scripts/seed_data.json`，已被上游删除。导入只新增和刷新：来源抓取失败、返回空列表或不再包含某个 Agent 时，已列出的条目保持原样。执行记录与新增数可在 Cloud Run Jobs 和 Cloud Logging 查看。
 
 ## 告警与恢复
 
