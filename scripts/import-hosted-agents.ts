@@ -4,10 +4,11 @@
  * (src/lib/agentcard.ts) before insert; unreachable/invalid cards are skipped
  * and reported. Idempotent: upserts by slug and refreshes skills + scenarios.
  *
- *   # from the community a2a-registry seed list (default), into the local DB:
+ *   # from the a2aregistry.org public API (default), into the local DB:
  *   npx tsx scripts/import-hosted-agents.ts
  *
- *   # from a custom registry index (JSON: string[] or [{url|cardUrl|endpoint}]):
+ *   # from a custom registry index (JSON: string[] or [{wellKnownURI|cardUrl|url|endpoint}],
+ *   # bare or in an object; paged with ?offset= when that object reports a `total`):
  *   REGISTRY_URL=https://example.com/agents.json npx tsx scripts/import-hosted-agents.ts
  *
  *   # from a local newline-delimited file of card URLs:

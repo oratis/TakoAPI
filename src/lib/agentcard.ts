@@ -25,10 +25,19 @@ const AgentSkillSchema = z.object({
   examples: z.array(z.string().max(2_000)).max(50).optional(),
 });
 
+// How A2A 1.0 cards name their endpoints, in place of the older top-level `url`.
+const AgentInterfaceSchema = z.object({
+  url: z.string().url().max(1000),
+  protocolBinding: z.string(),
+  protocolVersion: z.string().optional(),
+});
+
 const AgentCardSchema = z.object({
   name: z.string().min(1).max(200),
   description: z.string().max(10_000).optional().nullable(),
   url: z.string().url().max(1000).optional(), // service endpoint
+  // An entry we cannot read is passed over; it does not make the card invalid.
+  supportedInterfaces: z.array(AgentInterfaceSchema.nullable().catch(null)).optional().catch(undefined),
   version: z.string().max(50).optional(),
   capabilities: z
     .object({
@@ -172,11 +181,20 @@ function declaresX402(extensions: unknown[] | undefined): boolean {
   });
 }
 
+/**
+ * The JSON-RPC endpoint an A2A 1.0 card declares. The gateway sends 0.3 requests
+ * (`message/send`), so an interface for that version goes first.
+ */
+function interfaceUrl(interfaces: z.infer<typeof AgentCardSchema>["supportedInterfaces"]): string | undefined {
+  const rpc = (interfaces ?? []).filter((i) => i?.protocolBinding.toUpperCase() === "JSONRPC");
+  return (rpc.find((i) => i?.protocolVersion?.startsWith("0.3")) ?? rpc[0])?.url;
+}
+
 function normalize(card: z.infer<typeof AgentCardSchema>, cardUrl: string): ParsedAgentCard {
   return {
     name: card.name,
     description: card.description || "",
-    endpointUrl: card.url || originOf(cardUrl),
+    endpointUrl: card.url || interfaceUrl(card.supportedInterfaces) || originOf(cardUrl),
     cardUrl,
     streaming: !!card.capabilities?.streaming,
     pushNotify: !!card.capabilities?.pushNotifications,

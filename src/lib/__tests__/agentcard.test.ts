@@ -378,6 +378,29 @@ describe("fetchAgentCard — normalization", () => {
     expect(card.streaming).toBe(true);
   });
 
+  // A2A 1.0 cards have no top-level `url`; they list one interface per transport and version.
+  const at = (path: string, protocolBinding: string, protocolVersion: string) => ({
+    url: `https://agents.example.com/${path}`,
+    protocolBinding,
+    protocolVersion,
+  });
+  it.each([
+    ["the JSON-RPC interface", [at("rest", "HTTP+JSON", "1.0"), at("rpc", "JSONRPC", "1.0")], "/rpc"],
+    ["the 0.3 one, which the gateway speaks", [at("v1", "JSONRPC", "1.0"), at("v03", "JSONRPC", "0.3")], "/v03"],
+    ["one after an entry it cannot read", [null, { url: "not a url" }, at("rpc", "JSONRPC", "1.0")], "/rpc"],
+    ["the card's origin without a JSON-RPC interface", [at("rest", "HTTP+JSON", "1.0")], ""],
+    ["the card's origin when the field is malformed", "nonsense", ""],
+  ])("takes the endpoint of an A2A 1.0 card from %s", async (_what, supportedInterfaces, path) => {
+    fetchMock.mockResolvedValue(jsonRes({ ...VALID_CARD, url: undefined, supportedInterfaces }));
+    const card = await fetchAgentCard("https://agents.example.com/card.json");
+    expect(card.endpointUrl).toBe("https://agents.example.com" + path);
+  });
+
+  it("prefers a top-level url over the listed interfaces", async () => {
+    fetchMock.mockResolvedValue(jsonRes({ ...VALID_CARD, supportedInterfaces: [at("rpc", "JSONRPC", "1.0")] }));
+    expect((await fetchAgentCard("https://agents.example.com/card.json")).endpointUrl).toBe(VALID_CARD.url);
+  });
+
   it("defaults the optional parts of a skill", async () => {
     fetchMock.mockResolvedValue(
       jsonRes({ name: "S", skills: [{ id: "k", name: "Only required fields" }] })
