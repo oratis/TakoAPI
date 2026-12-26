@@ -407,6 +407,12 @@ enum PricingModel {
   PER_TOKEN
 }
 
+// The A2A version an agent's endpoint is called with. See src/lib/a2a.ts.
+enum A2AVersion {
+  V0_3
+  V1_0
+}
+
 // Who collects what a call to the agent costs.
 enum PaymentMode {
   PLATFORM // us: credit, or x402 to our address (pricingModel, unitPriceUsd)
@@ -439,6 +445,7 @@ model Agent {
   cardUrl               String?
   endpointUrl           String?
   protocols             AgentProtocol[] @default([])
+  a2aVersion            A2AVersion      @default(V0_3)
   streaming             Boolean         @default(false)
   pushNotify            Boolean         @default(false)
   securitySchemes       Json?

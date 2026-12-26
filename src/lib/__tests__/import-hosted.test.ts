@@ -64,6 +64,13 @@ describe("who charges for an agent follows its card, except where a price was se
   });
 });
 
+it.each(["V0_3", "V1_0"])("stores the A2A version of the card, on a new agent and on a refresh: %s", async (a2aVersion) => {
+  cards.served = { [CARD_URL]: { ...card, a2aVersion } };
+  await run();
+  const { create, update } = upsert.mock.lastCall![0];
+  expect([create.a2aVersion, update.a2aVersion]).toEqual([a2aVersion, a2aVersion]);
+});
+
 describe("reading the registry", () => {
   // An entry as a2aregistry.org sends it: `url` is the service, not the card.
   const entry = (n: number) => ({ name: `Agent ${n}`, url: `https://${n}.example/a2a`, wellKnownURI: `https://${n}.example/card.json` });

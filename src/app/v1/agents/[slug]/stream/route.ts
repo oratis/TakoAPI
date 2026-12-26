@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
+import { a2aRequest, a2aStream } from "@/lib/a2a";
+import { authenticateApiKey, gatewayRateLimit } from "@/lib/apikey";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
 import { buildMessage, messageBodySchema } from "@/app/v1/a2aMessage";
@@ -24,11 +25,11 @@ const TIMEOUT_MS = 120_000;
 const ROUTE = "/v1/agents/[slug]/stream";
 
 // A2A reports failures inside the stream, over an HTTP 200, so the response status
-// alone cannot tell a served call from a failed one. The bytes are relayed verbatim;
-// this only *observes* them, so a stream that carries a JSON-RPC error, or whose task
-// ends in a state such as `failed`, is recorded as such and billed nothing — which is
-// what the docs promise (messages/en.json `Docs.limitsBillingFailures`) and what the
-// OpenAI shim already does with the same frames.
+// alone cannot tell a served call from a failed one. The bytes are relayed verbatim, those
+// of an A2A 1.0 agent once in 0.3 form; this only *observes* them, so a stream that carries
+// a JSON-RPC error, or whose task ends in a state such as `failed`, is recorded as such and
+// billed nothing — which is what the docs promise (messages/en.json
+// `Docs.limitsBillingFailures`) and what the OpenAI shim already does with the same frames.
 const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
 
 type Frame = { rpcError: boolean; state: string | null };
@@ -95,6 +96,7 @@ export async function POST(
       id: true,
       slug: true,
       endpointUrl: true,
+      a2aVersion: true,
       pricingModel: true,
       unitPriceUsd: true,
       paymentMode: true,
@@ -128,19 +130,14 @@ export async function POST(
   // metadata of a message that names its task, so it gets the message as the caller wrote it.
   const relay = paymentRelay(agent, req.headers);
   const whole = relay.open ? messageBodySchema.safeParse(body) : null;
-  const message = whole?.success ? buildMessage(whole.data) : null;
+  const message = (whole?.success && buildMessage(whole.data)) || (text.trim() ? buildMessage({ text }) : null);
 
   // As on the message route: do not call the agent, and charge for it, without a question.
-  if (!message && !text.trim()) {
+  if (!message) {
     return Response.json({ error: "Empty message", detail: 'Send { "text": "..." } with content.' }, { status: 400 });
   }
 
-  const rpc = {
-    jsonrpc: "2.0",
-    id: newRpcId(),
-    method: "message/stream",
-    params: { message: message ?? { role: "user", parts: [{ kind: "text", text }] } },
-  };
+  const request = a2aRequest(agent.a2aVersion, "stream", message);
 
   // Reserve the price before the (billable) upstream call, so concurrent calls cannot all
   // spend the same balance. FREE/unpriced agents pass through. Last step before the call:
@@ -197,8 +194,8 @@ export async function POST(
   try {
     upstream = await fetch(agent.endpointUrl, {
       method: "POST",
-      headers: { ...relay.request, "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(rpc),
+      headers: { ...relay.request, ...request.headers },
+      body: request.body,
       signal: ctrl.signal,
     });
   } catch {
@@ -292,7 +289,7 @@ export async function POST(
   };
 
   // Pass the upstream SSE through; clear the abort timer when it ends.
-  const reader = upstream.body.getReader();
+  const reader = a2aStream(agent.a2aVersion, upstream.body).getReader();
   const decoder = new TextDecoder();
   let sniffBuffer = "";
   let rpcError = false;

@@ -29,7 +29,7 @@
 
 ## 2. 协议适配层
 
-- **A2A client**：解析 AgentCard（`/.well-known/agent-card.json`，兼容旧 `agent.json`）、发 JSON-RPC `message/send`、消费 SSE、按 TaskState 跟踪、处理 push webhook。
+- **A2A client**：解析 AgentCard（`/.well-known/agent-card.json`，兼容旧 `agent.json`）、发 JSON-RPC（0.3 `message/send`，只支持 1.0 的 agent 用 `SendMessage`；版本存于 `Agent.a2aVersion`，由 `src/lib/a2a.ts` 转换，调用方始终看到 0.3 形状）、消费 SSE、按 TaskState 跟踪、处理 push webhook。
 - **OpenAI 兼容适配**：把 `/v1/chat/completions` 请求映射到选定 agent，再把 agent 输出包成 OpenAI 响应 shape。**最低摩擦入口**。
 - **MCP client**（后置）：聚合/转发 MCP 工具。
 

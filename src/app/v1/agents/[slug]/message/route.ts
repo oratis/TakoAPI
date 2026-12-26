@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
+import { a2aAnswer, a2aRequest } from "@/lib/a2a";
+import { authenticateApiKey, gatewayRateLimit } from "@/lib/apikey";
 import { buildMessage, messageBodySchema } from "@/app/v1/a2aMessage";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
@@ -79,6 +80,7 @@ export async function POST(
       id: true,
       slug: true,
       endpointUrl: true,
+      a2aVersion: true,
       pricingModel: true,
       unitPriceUsd: true,
       paymentMode: true,
@@ -175,13 +177,7 @@ export async function POST(
   const relay = paymentRelay(agent, req.headers);
   let relayed: Record<string, string> = {};
 
-  // A2A JSON-RPC message/send
-  const rpc = {
-    jsonrpc: "2.0",
-    id: newRpcId(),
-    method: "message/send",
-    params: { message: relay.message(message) },
-  };
+  const request = a2aRequest(agent.a2aVersion, "send", relay.message(message));
 
   const started = Date.now();
   let status = 502;
@@ -195,13 +191,13 @@ export async function POST(
   try {
     const res = await fetch(agent.endpointUrl, {
       method: "POST",
-      headers: { ...relay.request, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(rpc),
+      headers: { ...relay.request, ...request.headers },
+      body: request.body,
       signal: ctrl.signal,
     });
     status = res.status;
     relayed = relay.response(res);
-    upstream = await res.json().catch(() => null);
+    upstream = a2aAnswer(agent.a2aVersion, await res.json().catch(() => null));
     const envelope = obj(upstream);
     const result = obj(envelope?.result);
     if (relay.open && status === 402) {

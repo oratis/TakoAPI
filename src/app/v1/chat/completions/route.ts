@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import type { PricingModel } from "@prisma/client";
+import type { A2AVersion, PricingModel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { a2aAnswer, a2aRequest, a2aStream } from "@/lib/a2a";
 import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
@@ -215,7 +216,13 @@ const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
 type GatewayContext = {
   slug: string;
   message: Record<string, unknown>;
-  agent: { id: string; endpointUrl: string; pricingModel: PricingModel; unitPriceUsd: unknown };
+  agent: {
+    id: string;
+    endpointUrl: string;
+    a2aVersion: A2AVersion;
+    pricingModel: PricingModel;
+    unitPriceUsd: unknown;
+  };
   apiKeyId: string | null;
   userId: string | null;
   /** Credit reserved for this call; every path must hand it to a metering function. */
@@ -238,12 +245,7 @@ type GatewayContext = {
  * a non-error response. An aborted, disconnected or JSON-RPC-failed stream costs nothing.
  */
 async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Promise<Response> {
-  const rpc = {
-    jsonrpc: "2.0",
-    id: newRpcId(),
-    method: "message/stream",
-    params: { message: ctx.message },
-  };
+  const request = a2aRequest(ctx.agent.a2aVersion, "stream", ctx.message);
 
   const started = Date.now();
   const abort = new AbortController();
@@ -260,8 +262,8 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   try {
     upstream = await fetch(ctx.agent.endpointUrl, {
       method: "POST",
-      headers: { ...ctx.relay.request, "Content-Type": "application/json", Accept: "text/event-stream" },
-      body: JSON.stringify(rpc),
+      headers: { ...ctx.relay.request, ...request.headers },
+      body: request.body,
       signal: abort.signal,
     });
   } catch {
@@ -369,7 +371,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     choices: [{ index: 0, delta, finish_reason: finishReason }],
   });
 
-  const reader = upstream.body.getReader();
+  const reader = a2aStream(ctx.agent.a2aVersion, upstream.body).getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let rpcError = false;
@@ -483,12 +485,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
 
 /** Default path: one A2A `message/send`, answered as a whole `chat.completion`. */
 async function sendCompletion(ctx: GatewayContext): Promise<Response> {
-  const rpc = {
-    jsonrpc: "2.0",
-    id: newRpcId(),
-    method: "message/send",
-    params: { message: ctx.message },
-  };
+  const request = a2aRequest(ctx.agent.a2aVersion, "send", ctx.message);
 
   const started = Date.now();
   let status = 502;
@@ -503,13 +500,13 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
   try {
     const res = await fetch(ctx.agent.endpointUrl, {
       method: "POST",
-      headers: { ...ctx.relay.request, "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify(rpc),
+      headers: { ...ctx.relay.request, ...request.headers },
+      body: request.body,
       signal: abort.signal,
     });
     status = res.status;
     relayed = ctx.relay.response(res);
-    const envelope = obj(await res.json().catch(() => null));
+    const envelope = obj(a2aAnswer(ctx.agent.a2aVersion, await res.json().catch(() => null)));
     const result = obj(envelope?.result);
     paymentDue = ctx.relay.open && (status === 402 || asksForPayment(result));
     if (paymentDue) {
@@ -672,6 +669,7 @@ export async function POST(req: NextRequest) {
       id: true,
       slug: true,
       endpointUrl: true,
+      a2aVersion: true,
       pricingModel: true,
       unitPriceUsd: true,
       paymentMode: true,

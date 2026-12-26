@@ -209,6 +209,19 @@ describe("a payment in the A2A metadata", () => {
     expect(sent().message).toMatchObject(payment.message);
   });
 
+  it("goes both ways, and is held back, just the same with an agent that speaks A2A 1.0", async () => {
+    db.agent.a2aVersion = "V1_0";
+    const status = { state: "TASK_STATE_INPUT_REQUIRED", message: { role: "ROLE_AGENT", parts: [], metadata: REQUIRED } };
+    reply({ jsonrpc: "2.0", id: 1, result: { task: { id: "t1", status } } });
+    expect(await (await viaMessage(FROM_DE)).json()).toMatchObject(asked);
+    expect(sent().message).toMatchObject({ taskId: "t1", metadata: payment.message.metadata });
+    expect((await chat(post({ model: "demo", messages }, FROM_DE))).status).toBe(402);
+    expect(billed()).toEqual([0, 0]);
+    await viaMessage({ "x-country": "CN" });
+    expect(sent().message).toMatchObject({ taskId: "t1", metadata: { trace: "7" } });
+    expect(JSON.stringify(sent().message)).not.toContain("x402");
+  });
+
   it("points an OpenAI client, which cannot see the terms, to the A2A route", async () => {
     reply(asked);
     const res = await chat(post({ model: "demo", messages }, FROM_DE));

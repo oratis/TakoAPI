@@ -57,6 +57,7 @@ export async function POST(req: NextRequest) {
     let description = input.description?.trim() || "";
     let endpointUrl = input.endpointUrl?.trim() || "";
     let cardUrl: string | null = input.cardUrl?.trim() || null;
+    let a2aVersion: ParsedAgentCard["a2aVersion"] = "V0_3";
     let streaming = false;
     let pushNotify = false;
     let chargesX402 = false;
@@ -70,6 +71,7 @@ export async function POST(req: NextRequest) {
         description = description || card.description;
         endpointUrl = endpointUrl || card.endpointUrl;
         cardUrl = card.cardUrl;
+        a2aVersion = card.a2aVersion;
         streaming = card.streaming;
         pushNotify = card.pushNotify;
         chargesX402 = card.chargesX402;
@@ -128,6 +130,7 @@ export async function POST(req: NextRequest) {
       cardUrl,
       endpointUrl,
       protocols: [...protocols],
+      a2aVersion,
       streaming,
       pushNotify,
       securitySchemes:
