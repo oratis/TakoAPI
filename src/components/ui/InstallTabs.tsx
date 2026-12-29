@@ -6,7 +6,6 @@ import { Terminal, Copy, Check, FileText, Play, Server, Boxes } from "lucide-rea
 
 const UNIVERSAL = "curl -fsSL https://takoapi.com/install.sh | sh";
 const UNINSTALL = "curl -fsSL https://takoapi.com/install.sh | sh -s -- --uninstall";
-const NPX = "npx takoapi-install";
 
 const PLATFORMS = [
   {
@@ -78,7 +77,7 @@ function CommandLine({ cmd }: { cmd: string }) {
   return (
     <div className="flex items-center bg-gray-900 rounded-lg overflow-hidden">
       <Terminal className="h-4 w-4 ms-3 text-gray-500 shrink-0" />
-      <code className="flex-1 px-3 py-2.5 text-sm font-mono text-gray-100 overflow-x-auto whitespace-pre">
+      <code dir="ltr" className="flex-1 px-3 py-2.5 text-sm font-mono text-gray-100 overflow-x-auto whitespace-pre">
         {cmd}
       </code>
       <CopyButton text={cmd} />
@@ -111,10 +110,13 @@ export default function InstallTabs() {
         <p className="mt-2 text-sm text-gray-500">
           {t.rich("universalNote", {
             npx: () => (
-              <code className="text-xs font-mono bg-gray-100 rounded px-1 py-0.5">{NPX}</code>
+              <code className="text-xs font-mono bg-gray-100 rounded px-1 py-0.5">npx</code>
             ),
           })}
         </p>
+        <div className="mt-2">
+          <CommandLine cmd="npx takoapi-install" />
+        </div>
       </div>
 
       {/* Per-platform tabs */}

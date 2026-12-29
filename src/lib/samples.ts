@@ -1,10 +1,12 @@
 import { SITE_URL } from "@/lib/seo";
+import { starterPrompt } from "@/lib/first-call";
 
 // Gateway call examples, generated from one place so the home page, the agent
 // detail page and the dashboard can never drift from each other (or from the
 // actual routes). `slug` is a real agent slug where the caller has one.
 
 export function gatewaySamples(slug: string) {
+  const prompt = starterPrompt(slug);
   return [
     {
       key: "curl",
@@ -12,17 +14,18 @@ export function gatewaySamples(slug: string) {
       code: `curl ${SITE_URL}/v1/chat/completions \\
   -H "Authorization: Bearer $TAKO_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"${slug}","messages":[{"role":"user","content":"Hello"}]}'`,
+  -d '{"model":"${slug}","messages":[{"role":"user","content":"${prompt}"}]}'`,
     },
     {
       key: "python",
       label: "Python",
-      code: `from openai import OpenAI
+      code: `import os
+from openai import OpenAI
 
-client = OpenAI(base_url="${SITE_URL}/v1", api_key="$TAKO_KEY")
+client = OpenAI(base_url="${SITE_URL}/v1", api_key=os.environ["TAKO_KEY"])
 reply = client.chat.completions.create(
     model="${slug}",
-    messages=[{"role": "user", "content": "Hello"}],
+    messages=[{"role": "user", "content": "${prompt}"}],
 )
 print(reply.choices[0].message.content)`,
     },
@@ -34,7 +37,7 @@ print(reply.choices[0].message.content)`,
 const client = new OpenAI({ baseURL: "${SITE_URL}/v1", apiKey: process.env.TAKO_KEY });
 const reply = await client.chat.completions.create({
   model: "${slug}",
-  messages: [{ role: "user", content: "Hello" }],
+  messages: [{ role: "user", content: "${prompt}" }],
 });
 console.log(reply.choices[0].message.content);`,
     },
@@ -44,7 +47,8 @@ console.log(reply.choices[0].message.content);`,
       code: `# Native A2A passthrough — the agent's own protocol, streaming at /stream
 curl ${SITE_URL}/v1/agents/${slug}/message \\
   -H "Authorization: Bearer $TAKO_KEY" \\
-  -d '{"text":"Hello"}'`,
+  -H "Content-Type: application/json" \\
+  -d '{"text":"${prompt}"}'`,
     },
   ];
 }

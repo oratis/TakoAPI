@@ -14,6 +14,7 @@
     "check:secrets": "node scripts/check-secrets.mjs",
     "check:skill-assets": "node scripts/build-skill-assets.mjs --check",
     "build:skill-assets": "node scripts/build-skill-assets.mjs",
+    "check:installer": "node scripts/check-installer.mjs",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts"
   },
