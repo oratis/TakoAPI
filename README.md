@@ -146,6 +146,7 @@ npm test                 # vitest
 npm run check:i18n       # every locale matches messages/en.json, ICU is valid
 npm run check:secrets    # no credential-shaped values in tracked files
 npm run check:skill-assets   # the generated skill copies match takoapi_skill/SKILL.md
+npm run check:installer      # pack and exercise the installer in a temporary home
 npm run build
 ```
 

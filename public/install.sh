@@ -169,11 +169,11 @@ install_opencode() {
 }
 
 uninstall_claude() {
-  rm -rf "$CLAUDE_DIR/skills/takoapi"
+  rm -f "$CLAUDE_DIR/skills/takoapi/SKILL.md"
   ok "Removed Claude Code skill."
 }
 uninstall_codex() {
-  rm -rf "$AGENTS_SKILLS_DIR/takoapi" "$CODEX_HOME_DIR/skills/takoapi"
+  rm -f "$AGENTS_SKILLS_DIR/takoapi/SKILL.md" "$CODEX_HOME_DIR/skills/takoapi/SKILL.md"
   ok "Removed Codex skill."
 }
 uninstall_opencode() {
