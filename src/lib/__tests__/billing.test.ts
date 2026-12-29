@@ -49,7 +49,7 @@ const client = vi.hoisted(() => {
         db.balance = Number(((db.balance ?? 0) - update.balanceUsd.decrement).toFixed(6));
       },
     },
-    invocation: { create: async () => ({ id: "inv" }), update: async () => ({}) },
+    invocation: { create: vi.fn(async () => ({ id: "inv" })), update: vi.fn(async () => ({})) },
     agent: { update: async () => ({}) },
     ledgerEntry: {
       create: async ({ data }: { data: { amountUsd: number; invocationId: string } }) => {
@@ -80,6 +80,7 @@ import {
   meterInvocation,
   reserveCredit,
   settleInvocation,
+  startInvocation,
 } from "@/lib/billing";
 
 beforeEach(() => {
@@ -312,6 +313,18 @@ describe("settling a reserved call", () => {
   it("releases the hold of a call that costs nothing", async () => {
     await meterInvocation({ ...call, billedUsd: 0, holdId: await reserve() });
     expect(db).toMatchObject({ balance: 1, holds: [], ledger: [] });
+  });
+
+  it.each([null, "completed", "failed"])("replaces the open stream marker on settlement (%s)", async (taskState) => {
+    const id = await startInvocation(call);
+    expect(client.invocation.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ taskState: "working", billedUsd: null }),
+    }));
+    await settleInvocation(id, { ...call, taskState });
+    expect(client.invocation.update).toHaveBeenCalledWith({
+      where: { id: "inv" },
+      data: expect.objectContaining({ taskState }),
+    });
   });
 
   it("does both for a stream, including one whose opening write failed", async () => {

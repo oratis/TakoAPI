@@ -281,7 +281,9 @@ export async function startInvocation(input: MeterInput): Promise<string | null>
           protocol: input.protocol,
           status: input.status,
           latencyMs: input.latencyMs ?? null,
-          taskState: input.taskState ?? null,
+          // An open stream has headers but no answer yet. Settlement replaces
+          // this marker, including with null for a successful plain Message.
+          taskState: input.taskState ?? "working",
           unitsBilled: input.units ?? 1,
           billedUsd: null,
           errorCode: input.errorCode ?? null,
