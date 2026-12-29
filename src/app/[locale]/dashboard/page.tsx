@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { SignInPrompt } from "@/components/SignInPrompt";
-import { FirstAgentCall } from "@/components/dashboard/first-agent-call";
+import { FirstAgentCall, outcomeColors } from "@/components/dashboard/first-agent-call";
+import { starterAgent, type AgentChoice, type CallOutcome } from "@/lib/first-call";
 import { TopUp, type TopUpInfo } from "@/components/dashboard/top-up";
 import CodeTabs from "@/components/ui/CodeTabs";
 import { gatewaySamples } from "@/lib/samples";
@@ -32,6 +33,7 @@ type ApiKeyRow = {
 type UsageDay = { date: string; calls: number; errors: number; billedUsd: number };
 type Usage = {
   totalCalls: number;
+  hasCompletedCall: boolean;
   agentsUsed: number;
   totalSpendUsd: number;
   // Filled and gap-free from /api/usage. Optional here so an older deploy of that
@@ -44,6 +46,8 @@ type Usage = {
     protocol: string;
     status: number;
     errorCode: string | null;
+    taskState: string | null;
+    outcome: CallOutcome;
     latencyMs: number | null;
     billedUsd: number | null;
     createdAt: string;
@@ -107,11 +111,9 @@ function Dashboard() {
   const keysQ = useAsync(() => fetchJson<{ keys: ApiKeyRow[] }>("/api/keys"), ["keys"], authed);
   const usageQ = useAsync(() => fetchJson<Usage>("/api/usage"), ["usage"], authed);
   const billingQ = useAsync(() => fetchJson<Billing>("/api/billing"), ["billing"], authed);
-  // One real slug so the quickstart is copy-pasteable rather than a placeholder the
-  // reader has to fill in. A failure here is not worth surfacing: the samples fall
-  // back to `<agent-slug>`, which is what they said before.
+  // Use the same healthy, free agents for the interactive test and the quickstart.
   const sampleQ = useAsync(
-    () => fetchJson<{ agents: Array<{ slug: string }> }>("/api/registry?format=json&limit=1&kind=HOSTED"),
+    () => fetchJson<{ agents: AgentChoice[] }>("/api/agents?kind=HOSTED&protocol=A2A&pricing=free&health=ok&limit=100"),
     ["sample"],
     authed
   );
@@ -133,10 +135,10 @@ function Dashboard() {
   const usage = usageQ.data ?? null;
   const billing = billingQ.data ?? null;
   const loadFailed = Boolean(keysQ.error || usageQ.error || billingQ.error);
-  const sampleSlug = sampleQ.data?.agents?.[0]?.slug ?? "<agent-slug>";
+  const sampleSlug = starterAgent(sampleQ.data?.agents ?? [])?.slug;
 
   const hasKey = keys.length > 0;
-  const hasCall = (usage?.totalCalls ?? 0) > 0;
+  const hasCall = usage?.hasCompletedCall ?? false;
   // The checklist is scaffolding, not furniture: once both signals are in, it goes
   // away for good rather than sitting at the top of every future visit.
   const showOnboarding = !loadFailed && (!hasKey || !hasCall);
@@ -276,7 +278,9 @@ function Dashboard() {
                 {copied ? t("copied") : t("copy")}
               </button>
             </div>
-            <FirstAgentCall key={newKey} apiKey={newKey} onCall={reloadAll} />
+            <FirstAgentCall key={newKey} apiKey={newKey} onCall={reloadAll}
+              agents={sampleQ.data?.agents} defaultSlug={sampleSlug}
+              retry={sampleQ.error ? sampleQ.reload : undefined} />
           </div>
         )}
 
@@ -312,7 +316,7 @@ function Dashboard() {
             <Zap className="h-4 w-4 text-purple-600" aria-hidden="true" /> {t("quickstart")}
           </h3>
           <p className="text-xs text-gray-500 mb-2">{t("quickstartHint")}</p>
-          <CodeTabs samples={gatewaySamples(sampleSlug)} ariaLabel={t("quickstart")} />
+          <CodeTabs samples={gatewaySamples(sampleSlug ?? "<agent-slug>")} ariaLabel={t("quickstart")} />
         </div>
       </section>
 
@@ -406,7 +410,9 @@ function Dashboard() {
                     <td className="px-4 py-2 text-gray-700">{r.agent}</td>
                     <td className="px-4 py-2 text-gray-500">{r.protocol === "OPENAI_COMPAT" ? "OpenAI" : r.protocol}</td>
                     <td className="px-4 py-2">
-                      <span className={!r.errorCode && r.status >= 200 && r.status < 300 ? "text-green-700" : "text-red-600"}>{r.status}{r.errorCode && ` · ${r.errorCode}`}</span>
+                      <span className={outcomeColors[r.outcome]}>
+                        {r.status} · {r.outcome}{r.errorCode ? ` · ${r.errorCode}` : r.taskState && r.taskState !== r.outcome ? ` · ${r.taskState}` : ""}
+                      </span>
                     </td>
                     <td className="px-4 py-2 text-gray-500">{r.latencyMs != null ? `${r.latencyMs}ms` : "—"}</td>
                     <td className="px-4 py-2 text-gray-500">{r.billedUsd != null && r.billedUsd > 0 ? fmtUsd(r.billedUsd) : "—"}</td>
