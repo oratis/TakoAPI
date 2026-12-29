@@ -1,13 +1,11 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import {
   Activity,
   Check,
-  CheckCircle2,
-  Circle,
   Copy,
   KeyRound,
   Trash2,
@@ -17,6 +15,7 @@ import {
 import { Link } from "@/i18n/navigation";
 import { SignInPrompt } from "@/components/SignInPrompt";
 import { FirstAgentCall, outcomeColors } from "@/components/dashboard/first-agent-call";
+import { trackActivation } from "@/lib/activation-events";
 import { starterAgent, type AgentChoice, type CallOutcome } from "@/lib/first-call";
 import { TopUp, type TopUpInfo } from "@/components/dashboard/top-up";
 import CodeTabs from "@/components/ui/CodeTabs";
@@ -119,7 +118,14 @@ function Dashboard() {
   );
 
   const [keyName, setKeyName] = useState("");
-  const [newKey, setNewKey] = useState<string | null>(null);
+  const [issued, setIssued] = useState<{ id: string; key: string } | null>(null);
+  const [usingTrial, setUsingTrial] = useState(false);
+  const [sending, setSending] = useState(false);
+  const newKey = issued?.key;
+  const ready = authed && !!keysQ.data && !!usageQ.data;
+  useEffect(() => {
+    if (ready) trackActivation("dashboard_ready");
+  }, [ready]);
   const [copied, setCopied] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createFailed, setCreateFailed] = useState(false);
@@ -139,9 +145,8 @@ function Dashboard() {
 
   const hasKey = keys.length > 0;
   const hasCall = usage?.hasCompletedCall ?? false;
-  // The checklist is scaffolding, not furniture: once both signals are in, it goes
-  // away for good rather than sitting at the top of every future visit.
-  const showOnboarding = !loadFailed && (!hasKey || !hasCall);
+  // Keep the response visible after the usage refresh marks the first call complete.
+  const showTrial = usingTrial || !!newKey || (ready && !hasCall);
 
   const reloadAll = () => {
     keysQ.reload();
@@ -149,23 +154,29 @@ function Dashboard() {
     billingQ.reload();
   };
 
-  const createKey = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const createKey = async (forTrial = false) => {
+    if (creating || sending) return null;
     setCreating(true);
     setCreateFailed(false);
     try {
       // An empty field means "just give me a key": the placeholder name is sent, so
       // naming stays optional and the one-click path still produces a labelled key.
-      const data = await fetchJson<{ key: string }>("/api/keys", {
+      const data = await fetchJson<{ id: string; key: string }>("/api/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: keyName.trim() || t("keyNamePlaceholder") }),
+        body: JSON.stringify({ name: (!forTrial && keyName.trim()) || t("keyNamePlaceholder") }),
       });
-      setNewKey(data.key);
-      setKeyName("");
+      setIssued({ id: data.id, key: data.key });
+      setCopied(false);
+      if (!forTrial) setKeyName("");
       keysQ.reload();
+      trackActivation("api_key_created");
+      if (!forTrial) requestAnimationFrame(() => document.getElementById("first-call")?.scrollIntoView({ block: "start" }));
+      return data.key;
     } catch {
       setCreateFailed(true);
+      trackActivation("api_key_error");
+      return null;
     } finally {
       setCreating(false);
     }
@@ -173,13 +184,18 @@ function Dashboard() {
 
   const revoke = async (id: string) => {
     if (!confirm(t("revokeConfirm"))) return;
-    await fetch(`/api/keys/${id}`, { method: "DELETE" });
+    const response = await fetch(`/api/keys/${id}`, { method: "DELETE" });
+    if (response.ok && id === issued?.id) setIssued(null);
     keysQ.reload();
   };
 
-  const copy = () => {
-    if (!newKey) return;
-    navigator.clipboard?.writeText(newKey);
+  const copy = async () => {
+    if (!newKey || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(newKey);
+    } catch {
+      return;
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };
@@ -211,22 +227,33 @@ function Dashboard() {
         </div>
       )}
 
-      {showOnboarding && (
-        <section className="mb-10 rounded-xl border border-purple-200 bg-purple-50/60 p-5">
-          <h2 className="text-base font-semibold text-gray-900">{t("onboardingTitle")}</h2>
-          <p className="mt-1 text-sm text-gray-600">{t("onboardingSubtitle")}</p>
-          <ol className="mt-4 space-y-3">
-            <ChecklistItem done={hasKey} title={t("stepKeyTitle")} body={t("stepKeyBody")} />
-            <ChecklistItem done={hasCall} title={t("stepCallTitle")} body={t("stepCallBody")} />
-            <ChecklistItem optional title={t("stepInstallTitle")} body={t("stepInstallBody")}>
-              <Link
-                href="/install"
-                className="mt-1 inline-block text-sm font-medium text-purple-700 hover:underline"
-              >
-                {t("stepInstallLink")}
-              </Link>
-            </ChecklistItem>
-          </ol>
+      {showTrial && (
+        <section id="first-call" className="mb-8 scroll-mt-24 rounded-xl border border-purple-200 bg-purple-50/60 p-4 sm:p-5">
+          <h2 className="text-lg font-semibold text-gray-900">{t("tryFree")}</h2>
+          <p className="mt-1 text-sm text-gray-600">{t("trialHint")}</p>
+          <FirstAgentCall apiKey={newKey} hasKey={hasKey} createKey={() => createKey(true)}
+            creating={creating} sending={sending} setSending={setSending}
+            onCall={() => { setUsingTrial(true); reloadAll(); }}
+            agents={sampleQ.data?.agents} defaultSlug={sampleSlug}
+            retry={sampleQ.error ? sampleQ.reload : undefined} />
+          {createFailed && <p role="alert" className="mt-3 text-sm text-red-700">{t("createKeyError")}</p>}
+          {newKey && (
+            <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-4">
+              <p className="text-xs text-green-700 font-medium mb-2">{t("copyKeyWarning")}</p>
+              <div className="flex items-center gap-2">
+                <code dir="ltr" className="min-w-0 flex-1 text-xs bg-white border border-green-200 rounded-lg px-3 py-2 font-mono break-all">
+                  {newKey}
+                </code>
+                <button
+                  onClick={copy}
+                  className="shrink-0 inline-flex items-center gap-1 text-xs text-green-700 border border-green-200 bg-white rounded-lg px-3 py-2 hover:bg-green-100"
+                >
+                  {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {copied ? t("copied") : t("copy")}
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
@@ -237,7 +264,7 @@ function Dashboard() {
           <h2 className="text-lg font-semibold">{t("apiKeys")}</h2>
         </div>
 
-        <form onSubmit={createKey} className="mb-4 flex flex-wrap items-end gap-2">
+        <form onSubmit={(e) => { e.preventDefault(); void createKey(); }} className="mb-4 flex flex-wrap items-end gap-2">
           <div className="grow sm:grow-0">
             <label htmlFor="key-name" className="block text-xs text-gray-500 mb-1">
               {t("keyNameLabel")}
@@ -254,35 +281,14 @@ function Dashboard() {
           </div>
           <button
             type="submit"
-            disabled={creating}
+            disabled={creating || sending}
             className="bg-purple-600 text-white text-sm px-4 py-2 rounded-full font-medium hover:bg-purple-700 disabled:opacity-50"
           >
             {creating ? t("creating") : t("createKey")}
           </button>
         </form>
 
-        {createFailed && <p className="mb-4 text-sm text-red-600">{t("createKeyError")}</p>}
-
-        {newKey && (
-          <div className="mb-4 rounded-xl border border-green-200 bg-green-50 p-4">
-            <p className="text-xs text-green-700 font-medium mb-2">{t("copyKeyWarning")}</p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 text-xs bg-white border border-green-200 rounded-lg px-3 py-2 font-mono break-all">
-                {newKey}
-              </code>
-              <button
-                onClick={copy}
-                className="shrink-0 inline-flex items-center gap-1 text-xs text-green-700 border border-green-200 bg-white rounded-lg px-3 py-2 hover:bg-green-100"
-              >
-                {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-                {copied ? t("copied") : t("copy")}
-              </button>
-            </div>
-            <FirstAgentCall key={newKey} apiKey={newKey} onCall={reloadAll}
-              agents={sampleQ.data?.agents} defaultSlug={sampleSlug}
-              retry={sampleQ.error ? sampleQ.reload : undefined} />
-          </div>
-        )}
+        {!showTrial && createFailed && <p role="alert" className="mb-4 text-sm text-red-600">{t("createKeyError")}</p>}
 
         {keys.length === 0 ? (
           <p className="text-sm text-gray-500">{t("noKeys")}</p>
@@ -298,6 +304,7 @@ function Dashboard() {
                   </p>
                 </div>
                 <button
+                  disabled={sending}
                   onClick={() => revoke(k.id)}
                   aria-label={t("revokeNamed", { name: k.name || t("keyFallbackName") })}
                   className="p-2 rounded-lg text-gray-500 hover:bg-red-50 hover:text-red-600"
@@ -316,7 +323,10 @@ function Dashboard() {
             <Zap className="h-4 w-4 text-purple-600" aria-hidden="true" /> {t("quickstart")}
           </h3>
           <p className="text-xs text-gray-500 mb-2">{t("quickstartHint")}</p>
-          <CodeTabs samples={gatewaySamples(sampleSlug ?? "<agent-slug>")} ariaLabel={t("quickstart")} />
+          <CodeTabs samples={gatewaySamples(sampleSlug ?? "agentsearch")} ariaLabel={t("quickstart")} />
+          <Link href="/install" className="mt-3 inline-block text-sm font-medium text-purple-700 hover:underline">
+            {t("stepInstallLink")}
+          </Link>
         </div>
       </section>
 
@@ -427,46 +437,6 @@ function Dashboard() {
         )}
       </section>
     </div>
-  );
-}
-
-function ChecklistItem({
-  done = false,
-  optional = false,
-  title,
-  body,
-  children,
-}: {
-  done?: boolean;
-  optional?: boolean;
-  title: string;
-  body: string;
-  children?: React.ReactNode;
-}) {
-  const t = useTranslations("Dashboard");
-  return (
-    <li className="flex items-start gap-3">
-      {done ? (
-        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-green-600" aria-hidden="true" />
-      ) : (
-        <Circle className="mt-0.5 h-5 w-5 shrink-0 text-gray-500" aria-hidden="true" />
-      )}
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-gray-900">
-          {/* The tick is the only visual completion cue, so state is spelled out for
-              anyone who cannot see it. */}
-          <span className="sr-only">{done ? t("stepDone") : t("stepTodo")}: </span>
-          {title}
-          {optional && (
-            <span className="ms-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-normal text-gray-600">
-              {t("stepOptional")}
-            </span>
-          )}
-        </p>
-        <p className="text-sm text-gray-600">{body}</p>
-        {children}
-      </div>
-    </li>
   );
 }
 

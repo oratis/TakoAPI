@@ -581,6 +581,8 @@
     "actionTopupRefund": "충전 환불"
   },
   "Auth": {
+    "emailInUse": "이미 등록된 이메일입니다. 로그인해 주세요.",
+    "accountCreatedSignIn": "계정이 생성되었습니다. 로그인해 주세요.",
     "signInTitle": "TakoAPI에 로그인",
     "signInSubtitle": "스킬 대시보드에 접근하세요",
     "signUpTitle": "계정 만들기",
@@ -622,6 +624,12 @@
     "requestNewLink": "새 링크 요청"
   },
   "Dashboard": {
+    "tryFree": "API 무료로 체험하기",
+    "createAndSend": "키를 만들고 무료로 전송",
+    "useSavedKey": "저장한 API 키를 붙여 넣거나 아래에서 새로 만드세요.",
+    "trialHint": "선택한 에이전트로 무료 전송됩니다. 개인정보를 입력하지 마세요.",
+    "publisherTrial": "심사를 기다리지 않고 무료 호스팅 에이전트로 게이트웨이를 체험하세요.",
+    "projectTrial": "이 프로젝트는 직접 호스팅해야 합니다. 다른 호스팅 에이전트로 API를 체험하세요.",
     "title": "개발자 대시보드",
     "signInPrompt": "API 키를 관리하고 사용량을 확인하려면 로그인하세요.",
     "description": "API 키를 관리하고 게이트웨이 사용량을 모니터링하세요. 하나의 키, 하나의 청구서, 모든 에이전트.",

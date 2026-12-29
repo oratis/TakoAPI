@@ -581,6 +581,8 @@
     "actionTopupRefund": "rimborso di una ricarica"
   },
   "Auth": {
+    "emailInUse": "Questa email è già registrata. Accedi per continuare.",
+    "accountCreatedSignIn": "Account creato. Accedi per continuare.",
     "signInTitle": "Accedi a TakoAPI",
     "signInSubtitle": "Accedi alla tua dashboard delle skill",
     "signUpTitle": "Crea un account",
@@ -622,6 +624,12 @@
     "requestNewLink": "Richiedi un nuovo link"
   },
   "Dashboard": {
+    "tryFree": "Prova l’API gratis",
+    "createAndSend": "Crea chiave e invia gratis",
+    "useSavedKey": "Incolla la chiave API salvata o creane una sotto.",
+    "trialHint": "Il messaggio sarà inviato gratuitamente all’agente scelto. Non includere dati privati.",
+    "publisherTrial": "Prova il gateway con un agente ospitato gratuito senza attendere la revisione.",
+    "projectTrial": "Devi ospitare questo progetto in autonomia. Prova l’API con un altro agente ospitato.",
     "title": "Dashboard per sviluppatori",
     "signInPrompt": "Accedi per gestire le chiavi API e vedere l'utilizzo.",
     "description": "Gestisci le chiavi API e monitora l'utilizzo del gateway. Una chiave, una fattura, qualsiasi agente.",

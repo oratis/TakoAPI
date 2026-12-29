@@ -1,3 +1,4 @@
+import { ActivationLink } from "@/components/dashboard/activation-link";
 import type { Metadata } from "next";
 import type { LucideIcon } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -13,7 +14,6 @@ import {
   DISCOVERY_ENDPOINTS,
   DOCS_SECTIONS,
   ERROR_ROWS,
-  EXAMPLE_AGENT_SLUG,
   EXPORT_KEY_SAMPLE,
   GATEWAY_ENDPOINTS,
   MCP_TOOLS,
@@ -375,12 +375,12 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
           </h1>
           <p className="mt-4 max-w-2xl text-lg text-gray-600">{t("heroSubtitle")}</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/dashboard"
+            <ActivationLink
+              source="docs"
               className="inline-flex items-center gap-2 rounded-full bg-purple-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-purple-700"
             >
               <KeyRound className="h-4 w-4" aria-hidden="true" /> {t("heroKeyCta")}
-            </Link>
+            </ActivationLink>
             <Link
               href="/agents"
               className="inline-flex items-center gap-2 rounded-full border border-gray-300 bg-white px-5 py-2.5 text-sm font-medium text-gray-700 hover:border-purple-300"
@@ -439,10 +439,10 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
                     {t.rich("quickstartStep3", { ...richTags, link: (chunks) => <DocLink href="/agents">{chunks}</DocLink> })}
                   </p>
                   <CodeTabs
-                    samples={gatewaySamples(EXAMPLE_AGENT_SLUG)}
+                    samples={gatewaySamples("agentsearch")}
                     ariaLabel={t("quickstartSamplesLabel")}
                   />
-                  <p className="mt-2 text-xs text-gray-600">{t("quickstartNote")}</p>
+                  <div className="mt-3"><ActivationLink source="docs" /></div>
                 </li>
               </ol>
             </Section>

@@ -581,6 +581,8 @@
     "actionTopupRefund": "remboursement de recharge"
   },
   "Auth": {
+    "emailInUse": "Cette adresse est déjà enregistrée. Connectez-vous pour continuer.",
+    "accountCreatedSignIn": "Compte créé. Connectez-vous pour continuer.",
     "signInTitle": "Se connecter à TakoAPI",
     "signInSubtitle": "Accède à ton tableau de bord de skills",
     "signUpTitle": "Créer un compte",
@@ -622,6 +624,12 @@
     "requestNewLink": "Demander un nouveau lien"
   },
   "Dashboard": {
+    "tryFree": "Essayer l’API gratuitement",
+    "createAndSend": "Créer une clé et envoyer gratuitement",
+    "useSavedKey": "Collez votre clé API ou créez-en une autre ci-dessous.",
+    "trialHint": "Le message est envoyé gratuitement à l’agent choisi. N’incluez aucune donnée privée.",
+    "publisherTrial": "Testez la passerelle avec un agent hébergé gratuit sans attendre la validation.",
+    "projectTrial": "Vous devez héberger ce projet vous-même. Testez l’API avec un autre agent hébergé.",
     "title": "Tableau de bord développeur",
     "signInPrompt": "Connecte-toi pour gérer tes clés API et consulter ton utilisation.",
     "description": "Gère tes clés API et surveille l'utilisation de la passerelle. Une clé, une facture, tous les agents.",

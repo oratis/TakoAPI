@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { CONSENT_KEY as STORAGE_KEY } from "@/lib/activation-events";
 import Script from "next/script";
 import { useTranslations } from "next-intl";
 
@@ -10,7 +11,6 @@ import { useTranslations } from "next-intl";
  */
 const GA_ID = process.env.NEXT_PUBLIC_GA_ID || "G-PPXV98MJ4Y";
 
-const STORAGE_KEY = "tako.analytics-consent";
 type Consent = "granted" | "denied";
 
 // Consent lives in localStorage, which is an external store, so it is read through
