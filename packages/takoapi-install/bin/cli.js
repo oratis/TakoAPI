@@ -16,7 +16,7 @@ import { join, dirname, delimiter } from "node:path";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 
-const VERSION = "0.1.0";
+const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const HERE = dirname(fileURLToPath(import.meta.url));
 const asset = (name) => readFileSync(join(HERE, "..", "assets", name), "utf8");
 
@@ -92,11 +92,11 @@ function installOpencode() {
   info("   run /takoapi <query>, or hand off to @takoapi.");
 }
 function uninstallClaude() {
-  rmSync(dirname(CLAUDE_SKILL), { recursive: true, force: true });
+  remove(CLAUDE_SKILL);
   ok("Removed Claude Code skill.");
 }
 function uninstallCodex() {
-  for (const dest of CODEX_SKILLS) rmSync(dirname(dest), { recursive: true, force: true });
+  for (const dest of CODEX_SKILLS) remove(dest);
   ok("Removed Codex skill.");
 }
 function uninstallOpencode() {
