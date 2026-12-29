@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import { callOutcome, starterPrompt, type AgentChoice, type CallOutcome } from "@/lib/first-call";
+import { trackActivation } from "@/lib/activation-events";
 
 export const outcomeColors: Record<CallOutcome, string> = {
   completed: "text-green-700",
@@ -11,36 +12,54 @@ export const outcomeColors: Record<CallOutcome, string> = {
 };
 
 type FirstCallProps = {
-  apiKey: string;
+  apiKey?: string;
+  hasKey: boolean;
+  createKey: () => Promise<string | null>;
+  creating: boolean;
+  sending: boolean;
+  setSending: (sending: boolean) => void;
   agents?: AgentChoice[];
   defaultSlug?: string;
   retry?: () => void;
   onCall: () => void;
 };
 
-export function FirstAgentCall({ apiKey, agents, defaultSlug, retry, onCall }: FirstCallProps) {
+export function FirstAgentCall({
+  apiKey, hasKey, createKey, creating, sending, setSending, agents, defaultSlug, retry, onCall,
+}: FirstCallProps) {
   const t = useTranslations("Dashboard");
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
+  const [savedKey, setSavedKey] = useState("");
   const slug = selected ?? defaultSlug ?? "";
   const message = draft ?? (slug ? starterPrompt(slug) : "");
-  const [busy, setBusy] = useState(false);
+  const needsKey = hasKey && !apiKey;
+  const willCreate = !hasKey && !apiKey;
+  const busy = creating || sending;
+  const ready = !busy && !!message.trim() && agents?.some(agent => agent.slug === slug)
+    && (!needsKey || !!savedKey.trim());
   const [reply, setReply] = useState<{ status: number; outcome: CallOutcome; body: string } | null>(null);
   const [failed, setFailed] = useState(false);
 
+  // The single user gesture explicitly names both actions. Never create credentials
+  // on mount, on navigation, or on a retry when the first request failed.
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !message.trim() || !agents?.some(agent => agent.slug === slug)) return;
-    setBusy(true);
+    if (!ready) return;
     setReply(null);
     setFailed(false);
+    const key = willCreate ? await createKey() : apiKey ?? savedKey.trim();
+    if (!key) return;
+    setSavedKey("");
+    setSending(true);
+    trackActivation("gateway_submit");
     try {
       const response = await fetch(`/v1/agents/${encodeURIComponent(slug)}/message`, {
         method: "POST",
         redirect: "error",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
+          Authorization: `Bearer ${key}`,
           "X-Tako-Free-Only": "1",
         },
         body: JSON.stringify({ text: message.trim() }),
@@ -52,22 +71,23 @@ export function FirstAgentCall({ apiKey, agents, defaultSlug, retry, onCall }: F
         errorCode: body?.error || !body?.result ? "UPSTREAM_ERROR" : null,
         taskState: typeof state === "string" ? state : null,
       });
+      trackActivation(`gateway_${outcome}`);
       setReply({ status: response.status, outcome, body: JSON.stringify(body, null, 2) });
     } catch {
+      trackActivation("gateway_failed");
       setFailed(true);
     } finally {
-      // A network failure can happen after the gateway has recorded the call.
       onCall();
-      setBusy(false);
+      setSending(false);
     }
   }
 
   return (
-    <form onSubmit={send} className="mt-4 grid gap-3 border-t border-green-200 pt-4">
-      <label className="grid gap-1 text-sm font-medium">
+    <form onSubmit={send} className="mt-2 grid grid-cols-1 gap-2 sm:mt-4 sm:gap-3">
+      <label className="grid min-w-0 gap-1 text-sm font-medium">
         {t("testAgent")}
-        <select value={slug} onChange={e => setSelected(e.target.value)} required disabled={busy}
-          className="rounded-lg border border-gray-300 bg-white p-2">
+        <select value={slug} onChange={e => { setSelected(e.target.value); setReply(null); }}
+          required disabled={busy} className="w-full min-w-0 rounded-lg border border-gray-300 bg-white p-2">
           <option value="">—</option>
           {agents?.map(agent => <option key={agent.slug} value={agent.slug}>{agent.name}</option>)}
         </select>
@@ -77,16 +97,24 @@ export function FirstAgentCall({ apiKey, agents, defaultSlug, retry, onCall }: F
       <label className="grid gap-1 text-sm font-medium">
         {t("testMessage")}
         <textarea value={message} onChange={e => setDraft(e.target.value)} maxLength={4000}
-          className="rounded-lg border border-gray-300 bg-white p-2" rows={2} disabled={busy} required />
+          className="rounded-lg border border-gray-300 bg-white p-2" rows={2} dir="auto" disabled={busy} required />
       </label>
-      <button type="submit" disabled={busy || !slug || !message.trim()} aria-busy={busy}
-        className="justify-self-start rounded-full bg-purple-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
-        {t("testSend")}
+      {needsKey && (
+        <label className="grid gap-1 text-sm font-medium">
+          {t("useSavedKey")}
+          <input type="password" dir="ltr" autoComplete="off" spellCheck={false}
+            value={savedKey} onChange={e => setSavedKey(e.target.value)} placeholder="tako_live_…"
+            className="w-full rounded-lg border border-gray-300 bg-white p-2" disabled={busy} required />
+        </label>
+      )}
+      <button type="submit" disabled={!ready} aria-busy={busy}
+        className="justify-self-start rounded-full bg-purple-600 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50 hover:bg-purple-700">
+        {creating ? t("creating") : willCreate ? t("createAndSend") : t("testSend")}
       </button>
       {failed && <p role="alert" className="text-sm text-red-700">{t("testFailed")}</p>}
       {reply && <div role="status" className="min-w-0 text-sm">
         <strong className={outcomeColors[reply.outcome]}>HTTP {reply.status} · {reply.outcome}</strong>
-        <pre className="mt-1 max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-xs">{reply.body}</pre>
+        <pre dir="ltr" className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-white p-3 text-xs">{reply.body}</pre>
       </div>}
     </form>
   );

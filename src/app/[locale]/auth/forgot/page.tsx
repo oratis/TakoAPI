@@ -1,9 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { safeCallbackUrl } from "@/lib/callback-url";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { fetchJson } from "@/hooks/useAsync";
+
+function BackToSignIn() {
+  const t = useTranslations("Auth");
+  const params = useSearchParams();
+  const callbackUrl = safeCallbackUrl(params.get("callbackUrl"));
+  return (
+    <Link href={{ pathname: "/auth/signin", query: { callbackUrl } }} className="text-purple-600 hover:underline">
+      {t("backToSignIn")}
+    </Link>
+  );
+}
 
 export default function ForgotPasswordPage() {
   const t = useTranslations("Auth");
@@ -77,9 +90,9 @@ export default function ForgotPasswordPage() {
       )}
 
       <p className="text-center text-sm text-gray-600 mt-6">
-        <Link href="/auth/signin" className="text-purple-600 hover:underline">
-          {t("backToSignIn")}
-        </Link>
+        <Suspense fallback={<Link href="/auth/signin">{t("backToSignIn")}</Link>}>
+          <BackToSignIn />
+        </Suspense>
       </p>
     </div>
   );

@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Menu, X, User, LogOut, Shield, KeyRound, Bookmark, LayoutList, Upload, ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
+import { trackActivation } from "@/lib/activation-events";
+import { apiKeyHref } from "@/lib/callback-url";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
 import SiteSearch from "@/components/ui/SiteSearch";
 
@@ -21,7 +23,7 @@ const NAV: { href: string; key: "agents" | "projects" | "skills" | "docs" | "ins
 ];
 
 export default function Header() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const t = useTranslations("Header");
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -30,6 +32,7 @@ export default function Header() {
   const mobileId = useId();
   const accountId = useId();
   const isAdmin = (session?.user as { role?: string } | undefined)?.role === "admin";
+  const keyHref = apiKeyHref(status);
   const signInHref = { pathname: "/auth/signin", query: { callbackUrl: pathname } } as const;
 
   // Close the account menu on outside click / Escape.
@@ -99,7 +102,8 @@ export default function Header() {
               );
             })}
             <Link
-              href="/dashboard"
+              href={keyHref}
+              onClick={() => trackActivation("activation_cta", "header")}
               className="ms-2 inline-flex items-center gap-1.5 text-sm bg-purple-600 text-white px-4 py-2 rounded-full hover:bg-purple-700 transition-colors"
             >
               <KeyRound className="h-4 w-4" />
@@ -192,9 +196,12 @@ export default function Header() {
                 </Link>
               ))}
               <Link
-                href="/dashboard"
+                href={keyHref}
                 className="mt-1 inline-flex w-fit items-center gap-1.5 text-sm bg-purple-600 text-white px-4 py-2 rounded-full"
-                onClick={() => setMenuOpen(false)}
+                onClick={() => {
+                  trackActivation("activation_cta", "header");
+                  setMenuOpen(false);
+                }}
               >
                 <KeyRound className="h-4 w-4" /> {t("getApiKey")}
               </Link>

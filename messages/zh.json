@@ -581,6 +581,8 @@
     "actionTopupRefund": "充值退款"
   },
   "Auth": {
+    "emailInUse": "这个邮箱已注册，请直接登录。",
+    "accountCreatedSignIn": "账号已创建，请登录后继续。",
     "signInTitle": "登录 TakoAPI",
     "signInSubtitle": "进入你的技能控制台",
     "signUpTitle": "创建账户",
@@ -622,6 +624,12 @@
     "requestNewLink": "重新申请链接"
   },
   "Dashboard": {
+    "tryFree": "免费试调 API",
+    "createAndSend": "创建密钥并免费发送",
+    "useSavedKey": "粘贴已保存的 API 密钥，或在下方新建。",
+    "trialHint": "消息将发送给所选智能体。本次调用免费，请勿填写隐私信息。",
+    "publisherTrial": "用免费的托管智能体体验网关，无需等待投稿审核。",
+    "projectTrial": "此项目需要自行部署。你可以用另一个已托管的智能体免费试调 API。",
     "title": "开发者控制台",
     "signInPrompt": "登录以管理 API 密钥并查看用量。",
     "description": "管理 API 密钥并监控网关用量。一个密钥,一份账单,任意智能体。",

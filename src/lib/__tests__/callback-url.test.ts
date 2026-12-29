@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeCallbackUrl } from "@/lib/callback-url";
+import { apiKeyHref, safeCallbackUrl, signUpCallbackUrl } from "@/lib/callback-url";
 
 // safeCallbackUrl is the open-redirect guard on the sign-in flow: whatever a
 // link puts in ?callbackUrl= ends up in a post-auth redirect, so anything that
@@ -60,4 +60,30 @@ describe("safeCallbackUrl — fallback", () => {
     expect(safeCallbackUrl("https://evil.com", "/en/dashboard")).toBe("/en/dashboard");
     expect(safeCallbackUrl("/en/auth/signin", "/en/dashboard")).toBe("/en/dashboard");
   });
+});
+
+describe("first visit and sign-up", () => {
+  it("takes visitors directly to registration once the session resolves", () => {
+    expect(apiKeyHref("unauthenticated")).toEqual({
+      pathname: "/auth/signup",
+      query: { callbackUrl: "/dashboard" },
+    });
+    expect(apiKeyHref("loading")).toBe("/dashboard");
+    expect(apiKeyHref("authenticated")).toBe("/dashboard");
+  });
+
+  it.each([null, undefined, "", "/", "/?from=home", "/#start", "/zh", "/zh/", "/ar/?from=home"])(
+    "takes a new account from %s to the dashboard",
+    (raw) => expect(signUpCallbackUrl(raw)).toBe("/dashboard")
+  );
+
+  it.each(["/submit", "/submit-agent?from=header", "/agents/agentsearch#examples", "/dashboard"])(
+    "preserves the original task at %s",
+    (raw) => expect(signUpCallbackUrl(raw)).toBe(raw)
+  );
+
+  it.each(["/auth/signin", "/fr/auth/signup", "https://example.com", "//example.com"])(
+    "ignores an invalid sign-up return path %s",
+    (raw) => expect(signUpCallbackUrl(raw)).toBe("/dashboard")
+  );
 });

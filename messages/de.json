@@ -581,6 +581,8 @@
     "actionTopupRefund": "Erstattung einer Aufladung"
   },
   "Auth": {
+    "emailInUse": "Diese E-Mail-Adresse ist bereits registriert. Bitte anmelden.",
+    "accountCreatedSignIn": "Konto erstellt. Bitte anmelden, um fortzufahren.",
     "signInTitle": "Bei TakoAPI anmelden",
     "signInSubtitle": "Greife auf dein Skills-Dashboard zu",
     "signUpTitle": "Konto erstellen",
@@ -622,6 +624,12 @@
     "requestNewLink": "Neuen Link anfordern"
   },
   "Dashboard": {
+    "tryFree": "API kostenlos testen",
+    "createAndSend": "Schlüssel erstellen und kostenlos senden",
+    "useSavedKey": "Gespeicherten API-Schlüssel einfügen oder unten einen neuen erstellen.",
+    "trialHint": "Die Nachricht geht an den ausgewählten Agenten. Der Aufruf ist kostenlos. Keine privaten Daten eingeben.",
+    "publisherTrial": "Testen Sie das Gateway mit einem kostenlosen gehosteten Agenten, auch während der Prüfung.",
+    "projectTrial": "Dieses Projekt müssen Sie selbst hosten. Testen Sie die API mit einem anderen, gehosteten Agenten.",
     "title": "Entwickler-Dashboard",
     "signInPrompt": "Melde dich an, um API-Schlüssel zu verwalten und die Nutzung einzusehen.",
     "description": "Verwalte API-Schlüssel und überwache die Gateway-Nutzung. Ein Schlüssel, eine Rechnung, jeder Agent.",

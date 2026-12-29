@@ -1,6 +1,7 @@
+import { ActivationLink } from "@/components/dashboard/activation-link";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
-import { Bot, GitFork, Compass, KeyRound, Terminal, ArrowRight } from "lucide-react";
+import { Bot, GitFork, Compass, Terminal, ArrowRight } from "lucide-react";
 import SkillCard from "@/components/ui/SkillCard";
 import CategoryBadge from "@/components/ui/CategoryBadge";
 import SiteSearch from "@/components/ui/SiteSearch";
@@ -77,12 +78,9 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
               <p className="mt-4 text-lg text-gray-600 max-w-xl mx-auto lg:mx-0">{t("heroSubtitle")}</p>
 
               <div className="mt-7 flex flex-wrap items-center justify-center lg:justify-start gap-3">
-                <Link
-                  href="/dashboard"
-                  className="inline-flex items-center gap-2 rounded-full bg-purple-600 px-6 py-3 text-sm font-medium text-white hover:bg-purple-700"
-                >
-                  <KeyRound className="h-4 w-4" /> {t("getApiKey")}
-                </Link>
+                <ActivationLink
+                  source="home"
+                  className="inline-flex items-center gap-2 rounded-full bg-purple-600 px-6 py-3 text-sm font-medium text-white hover:bg-purple-700" />
                 <Link
                   href="/agents"
                   className="inline-flex items-center gap-2 rounded-full border border-gray-300 bg-white px-6 py-3 text-sm font-medium text-gray-700 hover:border-purple-300"
