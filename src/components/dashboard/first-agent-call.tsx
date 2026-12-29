@@ -83,7 +83,7 @@ export function FirstAgentCall({
   }
 
   return (
-    <form onSubmit={send} className="mt-4 grid grid-cols-1 gap-3">
+    <form onSubmit={send} className="mt-2 grid grid-cols-1 gap-2 sm:mt-4 sm:gap-3">
       <label className="grid min-w-0 gap-1 text-sm font-medium">
         {t("testAgent")}
         <select value={slug} onChange={e => { setSelected(e.target.value); setReply(null); }}
