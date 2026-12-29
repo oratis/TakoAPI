@@ -211,9 +211,9 @@ function Dashboard() {
   const ledgerLabel = (type: string) => ledgerLabels[type] ?? type;
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      <h1 className="text-2xl font-bold">{t("title")}</h1>
-      <p className="text-sm text-gray-500 mt-1 mb-8">{t("description")}</p>
+    <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-10">
+      <h1 className="mb-3 text-xl font-bold sm:mb-1 sm:text-2xl">{t("title")}</h1>
+      <p className={`mb-8 text-sm text-gray-500 ${showTrial ? "hidden sm:block" : ""}`}>{t("description")}</p>
 
       {loadFailed && (
         <div className="mb-8 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
@@ -228,7 +228,7 @@ function Dashboard() {
       )}
 
       {showTrial && (
-        <section id="first-call" className="mb-8 scroll-mt-24 rounded-xl border border-purple-200 bg-purple-50/60 p-4 sm:p-5">
+        <section id="first-call" className="mb-8 scroll-mt-24 rounded-xl border border-purple-200 bg-purple-50/60 p-3 sm:p-5">
           <h2 className="text-lg font-semibold text-gray-900">{t("tryFree")}</h2>
           <p className="mt-1 text-sm text-gray-600">{t("trialHint")}</p>
           <FirstAgentCall apiKey={newKey} hasKey={hasKey} createKey={() => createKey(true)}
