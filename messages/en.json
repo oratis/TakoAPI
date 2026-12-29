@@ -581,6 +581,8 @@
     "actionTopupRefund": "top-up refund"
   },
   "Auth": {
+    "emailInUse": "This email is already registered. Sign in to continue.",
+    "accountCreatedSignIn": "Account created. Please sign in to continue.",
     "signInTitle": "Sign in to TakoAPI",
     "signInSubtitle": "Access your skills dashboard",
     "signUpTitle": "Create an account",
@@ -622,6 +624,12 @@
     "requestNewLink": "Request a new link"
   },
   "Dashboard": {
+    "tryFree": "Try a free API call",
+    "createAndSend": "Create a key and send for free",
+    "useSavedKey": "Paste your saved API key or create another below.",
+    "trialHint": "Your message goes to the selected agent. No payment is required. Keep private data out of your message.",
+    "publisherTrial": "Try the gateway with a free hosted agent. Your listing’s review status does not affect access.",
+    "projectTrial": "This project is self-hosted. Try the API with a different agent hosted on the network.",
     "title": "Developer Dashboard",
     "signInPrompt": "Sign in to manage API keys and view usage.",
     "description": "Manage API keys and monitor gateway usage. One key, one bill, any agent.",

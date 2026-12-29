@@ -581,6 +581,8 @@
     "actionTopupRefund": "yükleme iadesi"
   },
   "Auth": {
+    "emailInUse": "Bu e-posta zaten kayıtlı. Devam etmek için giriş yapın.",
+    "accountCreatedSignIn": "Hesap oluşturuldu. Devam etmek için giriş yapın.",
     "signInTitle": "TakoAPI'ye giriş yapın",
     "signInSubtitle": "Panelinize erişin",
     "signUpTitle": "Hesap oluşturun",
@@ -622,6 +624,12 @@
     "requestNewLink": "Yeni bağlantı iste"
   },
   "Dashboard": {
+    "tryFree": "API’yi ücretsiz deneyin",
+    "createAndSend": "Anahtar oluştur ve ücretsiz gönder",
+    "useSavedKey": "Kayıtlı API anahtarınızı yapıştırın veya aşağıda yenisini oluşturun.",
+    "trialHint": "Mesajınız seçilen ajana gönderilir. Ücret alınmaz. Özel bilgi paylaşmayın.",
+    "publisherTrial": "İncelemeyi beklemeden ağ geçidini ücretsiz bir ajanla deneyin.",
+    "projectTrial": "Bu projeyi kendiniz barındırmanız gerekir. API’yi barındırılan başka bir ajanla deneyebilirsiniz.",
     "title": "Geliştirici Paneli",
     "signInPrompt": "API anahtarlarını yönetmek ve kullanımı görmek için giriş yapın.",
     "description": "API anahtarlarını yönetin ve ağ geçidi kullanımını izleyin. Tek anahtar, tek fatura, her ajan.",

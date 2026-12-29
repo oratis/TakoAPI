@@ -1,3 +1,4 @@
+import { PublisherTrial } from "@/components/dashboard/activation-link";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Heart, Eye, Package, Bot, Clock, CheckCircle2, XCircle, Ban, Activity, Plus } from "lucide-react";
@@ -110,6 +111,7 @@ export default async function ProfilePage({
         <Stat icon={<Heart className="h-5 w-5 text-red-500" />} value={totalLikes} label={t("likes")} sub={`${totalViews.toLocaleString()} ${t("views")}`} />
       </div>
 
+      <PublisherTrial source="profile" />
       {/* Primary tab: agents | skills */}
       {/* Links, not tabs: each navigates to a URL and there is no tabpanel to own,
           so aria-current is the honest annotation. */}

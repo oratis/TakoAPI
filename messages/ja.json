@@ -581,6 +581,8 @@
     "actionTopupRefund": "チャージの返金"
   },
   "Auth": {
+    "emailInUse": "このメールアドレスは登録済みです。ログインしてください。",
+    "accountCreatedSignIn": "アカウントを作成しました。ログインしてください。",
     "signInTitle": "TakoAPIにサインイン",
     "signInSubtitle": "スキルダッシュボードにアクセス",
     "signUpTitle": "アカウントを作成",
@@ -622,6 +624,12 @@
     "requestNewLink": "新しいリンクを再送する"
   },
   "Dashboard": {
+    "tryFree": "API を無料で試す",
+    "createAndSend": "キーを作成して無料で送信",
+    "useSavedKey": "保存した API キーを貼り付けるか、下で新しく作成してください。",
+    "trialHint": "選択したエージェントに無料で送信します。個人情報は入力しないでください。",
+    "publisherTrial": "審査を待たずに、無料のホスト済みエージェントでゲートウェイを試せます。",
+    "projectTrial": "このプロジェクトはご自身でホストする必要があります。別のホスト済みエージェントで API を試せます。",
     "title": "開発者ダッシュボード",
     "signInPrompt": "APIキーを管理し、利用状況を確認するにはサインインしてください。",
     "description": "APIキーを管理し、ゲートウェイの利用状況を監視します。ひとつのキー、ひとつの請求で、どのエージェントも。",

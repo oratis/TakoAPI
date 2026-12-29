@@ -581,6 +581,8 @@
     "actionTopupRefund": "hoàn tiền nạp"
   },
   "Auth": {
+    "emailInUse": "Email này đã được đăng ký. Hãy đăng nhập để tiếp tục.",
+    "accountCreatedSignIn": "Đã tạo tài khoản. Hãy đăng nhập để tiếp tục.",
     "signInTitle": "Đăng nhập vào TakoAPI",
     "signInSubtitle": "Truy cập bảng điều khiển kỹ năng của bạn",
     "signUpTitle": "Tạo tài khoản",
@@ -622,6 +624,12 @@
     "requestNewLink": "Yêu cầu liên kết mới"
   },
   "Dashboard": {
+    "tryFree": "Dùng thử API miễn phí",
+    "createAndSend": "Tạo khóa và gửi miễn phí",
+    "useSavedKey": "Dán khóa API đã lưu hoặc tạo khóa mới bên dưới.",
+    "trialHint": "Tin nhắn sẽ được gửi miễn phí đến tác tử đã chọn. Không nhập dữ liệu riêng tư.",
+    "publisherTrial": "Thử cổng API với tác tử miễn phí đã được lưu trữ mà không cần chờ duyệt.",
+    "projectTrial": "Bạn cần tự triển khai dự án này. Hãy thử API với một tác tử khác đã được triển khai.",
     "title": "Bảng điều khiển nhà phát triển",
     "signInPrompt": "Đăng nhập để quản lý API key và xem mức sử dụng.",
     "description": "Quản lý API key và theo dõi mức sử dụng gateway. Một key, một hóa đơn, mọi agent.",

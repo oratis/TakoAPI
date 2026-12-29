@@ -1,3 +1,4 @@
+import { ActivationLink, PublisherTrial } from "@/components/dashboard/activation-link";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { unstable_cache } from "next/cache";
 import { Link } from "@/i18n/navigation";
@@ -313,6 +314,8 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ lo
         )}
       </div>
 
+      {isProject && <PublisherTrial source="project" />}
+
       {/* Engagement: community rating, your rating, bookmark */}
       <div className="mb-8">
         <AgentEngagement slug={agent.slug} />
@@ -349,6 +352,7 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ lo
                   ),
                 })}
               </p>
+              <div className="mb-3"><ActivationLink source="agent" /></div>
               <CodeTabs samples={gatewaySamples(agent.slug)} ariaLabel={t("callExamplesLabel")} />
             </section>
           )}

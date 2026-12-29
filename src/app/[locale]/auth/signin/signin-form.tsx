@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import { safeCallbackUrl } from "@/lib/callback-url";
+import { safeCallbackUrl, signUpCallbackUrl } from "@/lib/callback-url";
 import { OAuthButtons } from "@/components/auth/OAuthButtons";
 
 export default function SignInForm({ appleAvailable }: { appleAvailable: boolean }) {
@@ -17,6 +17,7 @@ export default function SignInForm({ appleAvailable }: { appleAvailable: boolean
   // Where to go afterwards: the page the visitor came from (a locale-less path from
   // next-intl's usePathname), never an external URL.
   const callback = safeCallbackUrl(searchParams.get("callbackUrl"));
+  const signUpHref = { pathname: "/auth/signup", query: { callbackUrl: signUpCallbackUrl(callback) } };
   // OAuth providers redirect through NextAuth, which needs the real (locale-prefixed) path.
   const absoluteCallback = locale === routing.defaultLocale ? callback : `/${locale}${callback}`;
 
@@ -29,27 +30,37 @@ export default function SignInForm({ appleAvailable }: { appleAvailable: boolean
     e.preventDefault();
     setError("");
     setLoading(true);
-    const res = await signIn("credentials", { email, password, redirect: false });
-    setLoading(false);
-    if (res?.error) {
-      setError(t("invalidCredentials"));
-    } else {
+    try {
+      const res = await signIn("credentials", { email, password, redirect: false });
+      if (!res?.ok || res.error) {
+        setError(t("invalidCredentials"));
+        return;
+      }
       router.push(callback);
       router.refresh();
+    } catch {
+      setError(t("somethingWentWrong"));
+    } finally {
+      setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-sm mx-auto px-4 py-16">
-      <div className="text-center mb-8">
-        <span className="text-4xl" aria-hidden>🐙</span>
-        <h1 className="text-2xl font-bold mt-3">{t("signInTitle")}</h1>
-        <p className="text-sm text-gray-600 mt-1">{t("signInSubtitle")}</p>
+    <div className="max-w-sm mx-auto px-4 py-4 sm:py-16">
+      <div className="text-center mb-4 sm:mb-8">
+        <span className="hidden text-4xl sm:inline" aria-hidden>🐙</span>
+        <h1 className="text-2xl font-bold sm:mt-3">{t("signInTitle")}</h1>
+        <p className="text-sm text-gray-600 mt-2">
+          {t("noAccount")}{" "}
+          <Link href={signUpHref} className="font-medium text-purple-700 hover:underline">
+            {t("signUpLink")}
+          </Link>
+        </p>
       </div>
 
       <OAuthButtons appleAvailable={appleAvailable} callbackUrl={absoluteCallback} mode="signin" />
 
-      <div className="relative mb-6">
+      <div className="relative mb-4 sm:mb-6">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-200" />
         </div>
@@ -58,7 +69,7 @@ export default function SignInForm({ appleAvailable }: { appleAvailable: boolean
         </div>
       </div>
 
-      <form onSubmit={handleCredentials} className="space-y-4">
+      <form onSubmit={handleCredentials} className="space-y-3 sm:space-y-4">
         <div>
           <label htmlFor="email" className="sr-only">
             {t("email")}
@@ -106,14 +117,8 @@ export default function SignInForm({ appleAvailable }: { appleAvailable: boolean
       </form>
 
       <p className="text-center text-sm text-gray-600 mt-4">
-        <Link href="/auth/forgot" className="text-purple-600 hover:underline">
+        <Link href={{ pathname: "/auth/forgot", query: { callbackUrl: callback } }} className="text-purple-600 hover:underline">
           {t("forgotPassword")}
-        </Link>
-      </p>
-      <p className="text-center text-sm text-gray-600 mt-2">
-        {t("noAccount")}{" "}
-        <Link href={{ pathname: "/auth/signup", query: { callbackUrl: callback } }} className="text-purple-600 hover:underline">
-          {t("signUpLink")}
         </Link>
       </p>
     </div>

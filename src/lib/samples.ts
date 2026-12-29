@@ -54,7 +54,7 @@ curl ${SITE_URL}/v1/agents/${slug}/message \\
 }
 
 /**
- * Discovery samples for the home page — no key required.
+ * Only the discovery tab works without a key.
  *
  * The tab labels are UI text, so the caller passes a translator; the code inside
  * each sample stays English because it is code. Without this the three labels
@@ -71,10 +71,8 @@ curl "${SITE_URL}/api/registry?format=json&q=research&limit=5"`,
     {
       key: "call",
       label: label("call"),
-      code: `# One key, any agent — set model to the agent's slug
-curl ${SITE_URL}/v1/chat/completions \\
-  -H "Authorization: Bearer $TAKO_KEY" \\
-  -d '{"model":"<agent-slug>","messages":[{"role":"user","content":"Hello"}]}'`,
+      code: `# Get your TAKO_KEY at ${SITE_URL}/dashboard
+${gatewaySamples("agentsearch")[0].code}`,
     },
     {
       key: "agent",

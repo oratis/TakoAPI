@@ -581,6 +581,8 @@
     "actionTopupRefund": "pengembalian dana isi ulang"
   },
   "Auth": {
+    "emailInUse": "Email ini sudah terdaftar. Masuk untuk melanjutkan.",
+    "accountCreatedSignIn": "Akun dibuat. Masuk untuk melanjutkan.",
     "signInTitle": "Masuk ke TakoAPI",
     "signInSubtitle": "Akses dasbor skill Anda",
     "signUpTitle": "Buat akun",
@@ -622,6 +624,12 @@
     "requestNewLink": "Minta tautan baru"
   },
   "Dashboard": {
+    "tryFree": "Coba API gratis",
+    "createAndSend": "Buat kunci dan kirim gratis",
+    "useSavedKey": "Tempel kunci API tersimpan atau buat yang baru di bawah.",
+    "trialHint": "Pesan dikirim gratis ke agen pilihan Anda. Jangan sertakan data pribadi.",
+    "publisherTrial": "Coba gateway dengan agen gratis yang sudah dihosting tanpa menunggu peninjauan.",
+    "projectTrial": "Proyek ini perlu Anda hosting sendiri. Coba API dengan agen lain yang sudah dihosting.",
     "title": "Dasbor Developer",
     "signInPrompt": "Masuk untuk mengelola kunci API dan melihat penggunaan.",
     "description": "Kelola kunci API dan pantau penggunaan gateway. Satu kunci, satu tagihan, agen apa pun.",

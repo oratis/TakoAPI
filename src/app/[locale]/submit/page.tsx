@@ -1,5 +1,6 @@
 "use client";
 
+import { PublisherTrial } from "@/components/dashboard/activation-link";
 import { useState } from "react";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
@@ -241,6 +242,7 @@ export default function SubmitPage() {
             <li>{t("nextStepProfile")}</li>
           </ol>
         </div>
+        <PublisherTrial source="skill_submitted" />
         <div className="flex flex-col items-center gap-3">
           <Link
             href={{ pathname: "/profile", query: { tab: "skills" } }}
