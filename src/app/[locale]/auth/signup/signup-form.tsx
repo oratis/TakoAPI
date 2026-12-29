@@ -77,7 +77,7 @@ export default function SignUpForm({ appleAvailable }: { appleAvailable: boolean
 
   return (
     <div className="max-w-sm mx-auto px-4 py-4 sm:py-16">
-      <div className="text-center mb-4 sm:mb-8">
+      <div className="text-center mb-2 sm:mb-8">
         <span className="hidden text-4xl sm:inline" aria-hidden>🐙</span>
         <h1 className="text-2xl font-bold sm:mt-3">{t("signUpTitle")}</h1>
         <p className="text-sm text-gray-600 mt-2">
@@ -90,7 +90,7 @@ export default function SignUpForm({ appleAvailable }: { appleAvailable: boolean
 
       <OAuthButtons appleAvailable={appleAvailable} callbackUrl={absoluteCallback} mode="signup" />
 
-      <div className="relative mb-4 sm:mb-6">
+      <div className="relative mb-2 sm:mb-6">
         <div className="absolute inset-0 flex items-center">
           <div className="w-full border-t border-gray-200" />
         </div>
@@ -99,7 +99,7 @@ export default function SignUpForm({ appleAvailable }: { appleAvailable: boolean
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-2 sm:space-y-4">
         <div>
           <label htmlFor="name" className="sr-only">{t("name")}</label>
           <input id="name" type="text" required maxLength={120} autoComplete="name" placeholder={t("name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={input} />
