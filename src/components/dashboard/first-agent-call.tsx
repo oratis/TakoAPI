@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
-import { callOutcome, starterPrompt, type AgentChoice, type CallOutcome } from "@/lib/first-call";
+import { callOutcome, starterPrompt, trialOptions, type CallOutcome } from "@/lib/first-call";
 import { trackActivation } from "@/lib/activation-events";
 import { Link } from "@/i18n/navigation";
 import type { KeyRow } from "@/components/gateway/client";
@@ -22,8 +22,7 @@ type FirstCallProps = {
   creating: boolean;
   sending: boolean;
   setSending: (sending: boolean) => void;
-  agents?: AgentChoice[];
-  defaultSlug?: string;
+  items?: Target[];
   retry?: () => void;
   onCall: () => void;
 };
@@ -36,8 +35,7 @@ export function FirstAgentCall({
   creating,
   sending,
   setSending,
-  agents,
-  defaultSlug,
+  items,
   retry,
   onCall,
 }: FirstCallProps) {
@@ -45,15 +43,15 @@ export function FirstAgentCall({
   const [selected, setSelected] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [savedKey, setSavedKey] = useState("");
-  const slug = selected ?? defaultSlug ?? "";
+  const { agents, target } = trialOptions(items ?? [], selected);
+  const slug = target?.slug ?? "";
   const message = draft ?? (slug ? starterPrompt(slug) : "");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const keyId = selectedKey ?? keys?.[0]?.id;
   const needsKey = hasKey && !apiKey && !keyId;
   const willCreate = !hasKey && !apiKey;
   const busy = creating || sending;
-  const ready =
-    !busy && !!message.trim() && agents?.some((agent) => agent.slug === slug) && (!needsKey || !!savedKey.trim());
+  const ready = !busy && !!message.trim() && !!target && (!needsKey || !!savedKey.trim());
   const [reply, setReply] = useState<{
     id: string | null;
     status: number;
@@ -66,7 +64,7 @@ export function FirstAgentCall({
   // on mount, on navigation, or on a retry when the first request failed.
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready) return;
+    if (!ready || !target) return;
     setReply(null);
     setFailed(false);
     const key = willCreate ? await createKey() : (apiKey ?? savedKey.trim());
@@ -77,11 +75,6 @@ export function FirstAgentCall({
     try {
       let response: Response;
       if (!key && keyId) {
-        const offers = await fetch("/api/catalog?type=agent&price=free&limit=100&q=" + encodeURIComponent(slug), {
-          cache: "no-store",
-        });
-        const target = (await offers.json()).items?.find((item: Target) => item.id === slug && item.runnable);
-        if (!target) throw new Error("No longer available");
         response = await fetch("/api/playground/run", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -103,6 +96,7 @@ export function FirstAgentCall({
             "Content-Type": "application/json",
             Authorization: `Bearer ${key}`,
             "X-Tako-Free-Only": "1",
+            "X-Tako-Price-Revision": target.revision,
           },
           body: JSON.stringify({ text: message.trim() }),
         });
@@ -144,7 +138,7 @@ export function FirstAgentCall({
           className="w-full min-w-0 rounded-lg border border-gray-300 bg-white p-2"
         >
           <option value="">—</option>
-          {agents?.map((agent) => (
+          {agents.map((agent) => (
             <option key={agent.slug} value={agent.slug}>
               {agent.name}
             </option>
@@ -156,7 +150,7 @@ export function FirstAgentCall({
           {t("retry")}
         </button>
       ) : (
-        agents?.length === 0 && (
+        items && agents.length === 0 && (
           <p role="status" className="text-sm">
             {t("testNoAgent")}
           </p>
@@ -166,7 +160,10 @@ export function FirstAgentCall({
         {t("testMessage")}
         <textarea
           value={message}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setSelected(slug);
+            setDraft(e.target.value);
+          }}
           maxLength={4000}
           className="rounded-lg border border-gray-300 bg-white p-2"
           rows={2}

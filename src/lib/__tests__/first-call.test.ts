@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { callOutcome, starterAgent, starterPrompt } from "@/lib/first-call";
+import { callOutcome, starterAgent, starterPrompt, trialOptions } from "@/lib/first-call";
+import type { AgentTarget } from "@/lib/gateway/target";
 import { gatewaySamples } from "@/lib/samples";
 
 describe("first-call examples", () => {
@@ -27,6 +28,51 @@ describe("first-call examples", () => {
     expect(python).toContain("import os");
     expect(python).toContain('api_key=os.environ["TAKO_KEY"]');
     expect(python).not.toContain("$TAKO_KEY");
+  });
+});
+
+describe("dashboard trial options", () => {
+  const agent: AgentTarget = {
+    kind: "agent",
+    id: "public",
+    slug: "public",
+    name: "Public",
+    revision: "r1",
+    runnable: true,
+    price: { unit: "free", amount: "0" },
+    collector: "platform",
+    health: "ok",
+    protocols: ["A2A"],
+    streaming: false,
+    scenarios: [],
+    updatedAt: "",
+    provider: "",
+    description: "",
+    version: "0.3",
+  };
+  const search = { ...agent, id: "agentsearch", slug: "agentsearch", revision: "r2" };
+
+  it("offers only runnable free agents for both the default and manual selection", () => {
+    const options = trialOptions(
+      [
+        agent,
+        { ...agent, slug: "protected", runnable: false },
+        { ...agent, slug: "paid", price: { unit: "call", amount: "1" } },
+        search,
+      ],
+      null
+    );
+    expect(options.agents).toEqual([agent, search]);
+    expect(options.target).toBe(search);
+    expect(trialOptions(options.agents, agent.slug).target).toBe(agent);
+  });
+
+  it("never redirects a pinned draft to another agent when the catalog refreshes", () => {
+    const items = [agent, { ...search, runnable: false }];
+    expect(trialOptions(items, null).target).toBe(agent);
+    expect(trialOptions(items, search.slug).target).toBeUndefined();
+    expect(trialOptions(items, "").target).toBeUndefined();
+    expect(trialOptions([], null).target).toBeUndefined();
   });
 });
 

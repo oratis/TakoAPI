@@ -7,10 +7,9 @@ import { useTranslations } from "next-intl";
 import { Activity, ChartNoAxesColumn, CreditCard, KeyRound, LayoutGrid, RefreshCw, Trash2 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { trackActivation } from "@/lib/activation-events";
-import { type AgentChoice, starterAgent } from "@/lib/first-call";
 import { fetchJson } from "@/hooks/useAsync";
 import type { RequestRow, UsageReport } from "@/lib/gateway/records";
-import { forTarget, signInReturn, safeValue } from "@/lib/gateway/target";
+import { forTarget, signInReturn, safeValue, type Target } from "@/lib/gateway/target";
 import { CopyButton } from "@/components/gateway/copy";
 import { DataTable, SectionTitle } from "@/components/gateway/common";
 import { Dialog, Failure, usePrivate, type KeyRow } from "@/components/gateway/client";
@@ -142,10 +141,7 @@ function Access({ overview, play }: { overview: boolean; play: boolean }) {
   const billing = usePrivate<BillingData>("/api/billing", overview);
   const usage = usePrivate<UsageReport>("/api/usage/v2", overview);
   const recent = usePrivate<{ items: RequestRow[] }>("/api/invocations?limit=5", overview);
-  const sample = usePrivate<{ agents: AgentChoice[] }>(
-    "/api/agents?kind=HOSTED&protocol=A2A&pricing=free&health=ok&limit=100",
-    overview
-  );
+  const sample = usePrivate<{ items: Target[] }>("/api/catalog?type=agent&price=free&limit=100", overview);
   const [created, setCreated] = useState<{ id: string; key: string } | null>(null);
   const [confirm, setConfirm] = useState<KeyRow | null>(null);
   const [creating, setCreating] = useState(false),
@@ -247,8 +243,7 @@ function Access({ overview, play }: { overview: boolean; play: boolean }) {
                     setSending(value);
                     if (value) setTrial(true);
                   }}
-                  agents={sample.data?.agents}
-                  defaultSlug={starterAgent(sample.data?.agents ?? [])?.slug}
+                  items={sample.data?.items}
                   retry={sample.error ? sample.reload : undefined}
                   onCall={refresh}
                 />
