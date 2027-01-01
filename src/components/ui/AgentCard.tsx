@@ -13,6 +13,7 @@ export type AgentCardData = {
   description: string;
   kind?: string;
   pricingModel: string;
+  paymentMode?: string;
   unitPriceUsd: unknown; // Prisma Decimal | number | string | null
   protocols: string[];
   streaming: boolean;
@@ -58,6 +59,7 @@ function formatStars(n: number): string {
 
 export default async function AgentCard({ agent }: { agent: AgentCardData }) {
   const t = await getTranslations("Components");
+  const gateway=await getTranslations("Gateway");
   const tScenario = await getTranslations("Scenarios");
   const isProject = agent.kind === "PROJECT";
   return (
@@ -140,7 +142,7 @@ export default async function AgentCard({ agent }: { agent: AgentCardData }) {
               ))}
             </div>
             <span className="text-xs font-semibold text-gray-700 shrink-0">
-              {priceLabel(agent.pricingModel, agent.unitPriceUsd, t)}
+              {agent.paymentMode==="UPSTREAM_X402"?gateway("upstream"):priceLabel(agent.pricingModel, agent.unitPriceUsd, t)}
             </span>
           </div>
 

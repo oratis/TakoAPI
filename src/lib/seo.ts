@@ -5,9 +5,9 @@ import { routing } from "@/i18n/routing";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://takoapi.com").replace(/\/$/, "");
 export const SITE_NAME = "TakoAPI";
-export const SITE_TAGLINE = "One API to access all agents";
+export const SITE_TAGLINE = "AI Gateway for developers";
 export const SITE_DESCRIPTION =
-  "Discover and invoke AI agents through one unified API — an OpenRouter for agents. Browse a directory of hundreds of open-source agent projects and thousands of OpenClaw skills for your coding agent.";
+  "Connect to hosted AI services with one API key. Compare prices, test requests and track usage. Explore open-source projects and install skills for your coding agent.";
 
 export const SITE_KEYWORDS = [
   "AI agents",
@@ -16,7 +16,7 @@ export const SITE_KEYWORDS = [
   "agent directory",
   "A2A",
   "agent gateway",
-  "OpenRouter for agents",
+  "AI Gateway",
   "autonomous agents",
   "LLM agents",
   "OpenClaw skills",

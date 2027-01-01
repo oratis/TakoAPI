@@ -39,10 +39,13 @@ export async function GET() {
       SELECT count(*) AS calls, count(DISTINCT "agentId") AS agents, sum("billedUsd") AS billed,
              count(*) FILTER (WHERE ${outcome} = 'completed') AS completed
       FROM "Invocation"
-      WHERE "userId" = ${userId}
+      WHERE "userId" = ${userId} AND "agentId" IS NOT NULL AND "unitsBilled" IS DISTINCT FROM 0
     `,
     prisma.invocation.findMany({
-      where: { userId },
+      where: {
+        userId, agentId: { not: null },
+        OR: [{ unitsBilled: null }, { unitsBilled: { not: 0 } }],
+      },
       orderBy: { createdAt: "desc" },
       take: 15,
       include: { agent: { select: { name: true, slug: true } } },
@@ -55,7 +58,8 @@ export async function GET() {
              count(*) FILTER (WHERE ${outcome} = 'failed') AS errors,
              sum("billedUsd")                AS billed
       FROM "Invocation"
-      WHERE "userId" = ${userId} AND "createdAt" >= ${since}
+      WHERE "userId" = ${userId} AND "agentId" IS NOT NULL AND "unitsBilled" IS DISTINCT FROM 0
+        AND "createdAt" >= ${since.toISOString()}::timestamp
       GROUP BY 1
       ORDER BY 1
     `,

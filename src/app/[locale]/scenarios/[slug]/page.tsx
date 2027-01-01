@@ -6,7 +6,8 @@ import { notFound } from "next/navigation";
 import { Link } from "@/i18n/navigation";
 import AgentCard from "@/components/ui/AgentCard";
 import { JsonLd } from "@/components/JsonLd";
-import { getScenarioCounts } from "@/lib/catalog";
+import { getScenarioCounts, AGENT_CARD_SELECT } from "@/lib/catalog";
+import { scenarioCoverage } from "@/lib/gateway/catalog";
 import { prisma } from "@/lib/prisma";
 import { SCENARIOS, findScenario } from "@/lib/scenarios";
 import { absoluteUrl, SITE_NAME, localizedAlternates } from "@/lib/seo";
@@ -28,29 +29,6 @@ const RELATED_COUNT = 5;
 // against real ones. Keep in step with WELL_POPULATED_MIN in ../page.tsx, which
 // draws the same line on the index.
 const MIN_INDEXABLE_AGENTS = 10;
-
-// Exactly what AgentCard renders, healthStatus included so its health dot has
-// something to show. An Agent row also carries `reviewNote` and `publisherId`,
-// neither of which belongs on a public page.
-const AGENT_CARD_SELECT = {
-  slug: true,
-  name: true,
-  description: true,
-  kind: true,
-  pricingModel: true,
-  unitPriceUsd: true,
-  protocols: true,
-  streaming: true,
-  callsCount: true,
-  avgRating: true,
-  healthStatus: true,
-  stars: true,
-  githubUrl: true,
-  repoOwner: true,
-  scenarios: true,
-  category: { select: { name: true, slug: true } },
-  _count: { select: { skills: true } },
-} satisfies Prisma.AgentSelect;
 
 // Most rows in a scenario are tied — no calls, no rating, no stars — and without
 // a deterministic last key Postgres may order the ties differently per query,
@@ -152,7 +130,7 @@ export default async function ScenarioLandingPage({
 
   const t = await getTranslations("ScenarioPage");
   const tScenario = await getTranslations("Scenarios");
-  const tAgents = await getTranslations("Agents");
+  const home = await getTranslations("Home");
   const tDetail = await getTranslations("AgentDetail");
   const label = tScenario(slug);
 
@@ -161,7 +139,10 @@ export default async function ScenarioLandingPage({
 
   // The true total has to land before the rows do: `?page=999` should show the
   // last page rather than an empty grid, and that needs totalPages first.
-  const [total, counts] = await Promise.all([prisma.agent.count({ where }), getScenarioCounts()]);
+  const [total, counts, coverage] = await Promise.all([
+    prisma.agent.count({ where }), getScenarioCounts(), scenarioCoverage().catch(() => null),
+  ]);
+  const callable = coverage?.counts.get(slug) ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(requestedPage, totalPages);
 
@@ -233,7 +214,14 @@ export default async function ScenarioLandingPage({
           {t("metaTitle", { scenario: label })}
         </h1>
         <p className="text-gray-600 mt-2 max-w-2xl">{t("heroSubtitle", { scenario: label })}</p>
-        <p className="text-sm text-gray-600 mt-2">{tAgents("count", { count: total })}</p>
+        <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-600 mt-2">
+          <span>{t("resources", { count: total })}</span>
+          {coverage && (callable ? (
+            <Link className="font-medium text-violet-700 hover:underline" href={`/catalog?type=agent&scenario=${slug}`}>
+              {home("callableNow", { count: callable })} <span aria-hidden className="inline-block rtl:-scale-x-100">→</span>
+            </Link>
+          ) : <span>{home("callableNow", { count: 0 })}</span>)}
+        </div>
       </div>
 
       {total === 0 ? (
@@ -334,7 +322,7 @@ export default async function ScenarioLandingPage({
                   <span aria-hidden="true">{scenario.emoji}</span>
                   <span className="font-medium">{tScenario(scenario.slug)}</span>
                   <span className="text-xs text-gray-500 tabular-nums">
-                    {tAgents("count", { count })}
+                    {t("resources", { count })}
                   </span>
                 </Link>
               </li>

@@ -18,6 +18,8 @@ const PATTERNS = [
   { name: "GitHub fine-grained token", re: /\bgithub_pat_[A-Za-z0-9_]{60,}\b/ },
   { name: "Slack token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/ },
   { name: "Stripe live key", re: /\b(?:sk|rk)_live_[A-Za-z0-9]{16,}\b/ },
+  { name: "OpenRouter key", re: /\bsk-or-v\d+-[A-Za-z0-9_-]{24,}/ },
+  { name: "OpenAI project key", re: /\bsk-proj-[A-Za-z0-9_-]{32,}/ },
   { name: "Google API key", re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
   { name: "private key block", re: /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/ },
   { name: "TakoAPI gateway key", re: /\btako_live_[A-Za-z0-9_-]{24,}\b/ },
@@ -27,7 +29,7 @@ const PATTERNS = [
 // Files that legitimately contain matching-looking strings (placeholders, examples).
 const SELF = "scripts/check-secrets.mjs";
 // The scanner's own patterns look exactly like the values it hunts for.
-const IGNORE = [new RegExp(`^${SELF}$`), /^package-lock\.json$/, /^scripts\/notify-ledger\.json$/, /^prisma\/seed-data\.json$/, /\.(png|jpg|jpeg|gif|svg|ico|woff2?)$/];
+const IGNORE = [new RegExp(`^${SELF}$`), /^package-lock\.json$/, /^scripts\/notify-ledger\.json$/, /^prisma\/seed-data\.json$/, /\.(png|jpg|jpeg|gif|webp|svg|ico|woff2?)$/];
 
 const files = execSync("git ls-files -z", { encoding: "utf8" }).split("\0").filter(Boolean);
 const hits = [];

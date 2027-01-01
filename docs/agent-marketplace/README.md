@@ -1,6 +1,6 @@
 # TakoAPI 转型设计：One API to access all agents
 
-> 设计文档轨道（**仅设计，未动手实现**）。
+> 本目录记录 2026 年 6 月起草的方案。后续工程进度见 [HANDOFF](HANDOFF.md)，最新的产品方向、原型和旧能力映射见 [AI Gateway 重构方案](../ai-gateway/README.md)。
 > 目标：把 TakoAPI 从「OpenClaw Skills Marketplace」升级为「**agent 市集 + 统一调用 API**」。
 > Slogan：**One API to access all agents**。
 > 起草：2026-06-13。

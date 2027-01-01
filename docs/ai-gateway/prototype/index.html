@@ -1,0 +1,1010 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="robots" content="noindex" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'none'; base-uri 'none'"
+    />
+    <title>TakoAPI · AI Gateway 交互原型</title>
+    <link rel="stylesheet" href="design.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <defs>
+        <symbol id="ico-tako" viewBox="0 0 40 40">
+          <path
+            fill="currentColor"
+            d="M5 18C5 8 12 3 20 3s15 5 15 15v5c0 3 1 4 3 6 2 3-2 7-6 4l-3-4 1 4c1 5-6 6-7 1l-1-5h-4l-1 5c-1 5-8 4-7-1l1-4-3 4c-4 3-8-1-6-4 2-2 3-3 3-6z"
+          />
+          <g fill="white">
+            <rect x="11" y="14" width="6" height="9" rx="3" />
+            <rect x="23" y="14" width="6" height="9" rx="3" />
+          </g>
+        </symbol>
+        <symbol id="ico-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+        <symbol id="ico-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="ico-key" viewBox="0 0 24 24">
+          <circle cx="16" cy="8" r="6" />
+          <path d="m12 12-9 9m1-1 2 2m1-5 3 3" />
+        </symbol>
+        <symbol id="ico-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></symbol>
+        <symbol id="ico-copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="13" height="13" rx="2" />
+          <path d="M16 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h1" />
+        </symbol>
+        <symbol id="ico-terminal" viewBox="0 0 24 24"><path d="m3 5 7 7-7 7m10 0h8" /></symbol>
+        <symbol id="ico-box" viewBox="0 0 24 24">
+          <path d="m12 2 10 5-10 5L2 7Zm0 10v10m10-15v10l-10 5-10-5V7" />
+        </symbol>
+        <symbol id="ico-agent" viewBox="0 0 24 24">
+          <rect x="3" y="7" width="18" height="14" rx="4" />
+          <path d="M12 7V3H8m0 10v2m8-2v2M1 13v3m22-3v3" />
+        </symbol>
+        <symbol id="ico-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="7.5" />
+          <path d="m16 16 5 5" />
+        </symbol>
+        <symbol id="ico-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5" /></symbol>
+        <symbol id="ico-code" viewBox="0 0 24 24"><path d="m6 6-5 6 5 6m12-12 5 6-5 6M15 3 9 21" /></symbol>
+        <symbol id="ico-book" viewBox="0 0 24 24">
+          <path d="M3 6a3 3 0 0 1 3-3h14v18H6a3 3 0 0 1-3-3Zm0 12a3 3 0 0 1 3-3h14M8 8h7" />
+        </symbol>
+        <symbol id="ico-spark" viewBox="0 0 24 24">
+          <path d="m10 4 3 7 7 3-7 3-3 6-3-6-6-3 6-3Zm9-3v6m-3-3h6" />
+        </symbol>
+        <symbol id="ico-fork" viewBox="0 0 24 24">
+          <circle cx="5" cy="5" r="3" />
+          <circle cx="19" cy="5" r="3" />
+          <circle cx="12" cy="19" r="3" />
+          <path d="M5 8c0 6 7 3 7 8 0-5 7-2 7-8" />
+        </symbol>
+        <symbol id="ico-layers" viewBox="0 0 24 24">
+          <path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5" />
+        </symbol>
+        <symbol id="ico-grid" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+        </symbol>
+        <symbol id="ico-bars" viewBox="0 0 24 24"><path d="M4 20V9m8 11V4m8 16v-7" /></symbol>
+        <symbol id="ico-wallet" viewBox="0 0 24 24">
+          <rect x="2" y="5" width="20" height="14" rx="3" />
+          <path d="M2 10h20M6 15h4" />
+        </symbol>
+        <symbol id="ico-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19" /></symbol>
+      </defs>
+    </svg>
+    <a class="skip" href="#main">跳至正文</a>
+    <div class="notice">
+      <span>TAKOAPI &nbsp; / &nbsp; DESIGN PREVIEW</span>离线演示 · 服务、价格与记录均为样例<a
+        id="phase"
+        href="#transition"
+        >看过渡版 →</a
+      >
+    </div>
+    <header></header>
+    <main id="main" tabindex="-1">
+      <noscript>请启用 JavaScript 查看交互原型。文档目录中也有页面截图。</noscript>
+    </main>
+    <footer></footer>
+    <div class="toast" role="status"></div>
+    <dialog aria-labelledby="dialogTitle"></dialog>
+    <script>
+      'use strict';
+      const $ = (selector) => document.querySelector(selector);
+      const icon = (id, size = 18) =>
+        `<svg class="ico icon-${id}" width="${size}" height="${size}" aria-hidden="true"><use href="#ico-${id}"/></svg>`;
+      const safe = (s) =>
+        String(s)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+      const logo = `<a class="logo" href="#home">${icon('tako', 33)}TakoAPI</a>`;
+      const services = [
+        {
+          id: 'swift',
+          name: 'Swift Mini',
+          provider: 'North',
+          code: 'model:north/swift-mini',
+          type: '文本模型',
+          desc: '快速提取字段、分类和摘要，适合批量处理简短文本。',
+          input: 0.5,
+          output: 2,
+          context: '128K',
+          color: 'violet',
+          symbol: 'spark',
+        },
+        {
+          id: 'atlas',
+          name: 'Atlas Reason',
+          provider: 'Atlas',
+          code: 'model:atlas/reason',
+          type: '推理模型',
+          desc: '分解复杂问题，适合规划、推理和长文分析。',
+          input: 2,
+          output: 8,
+          context: '256K',
+          color: 'blue',
+          symbol: 'layers',
+        },
+        {
+          id: 'code',
+          name: 'Orbit Code',
+          provider: 'Orbit',
+          code: 'model:orbit/code',
+          type: '代码模型',
+          desc: '生成测试用例，解释代码并协助审查变更。',
+          input: 1,
+          output: 4,
+          context: '128K',
+          color: 'orange',
+          symbol: 'code',
+        },
+        {
+          id: 'scribe',
+          name: 'Scribe Text',
+          provider: 'North',
+          code: 'model:north/scribe',
+          type: '文本模型',
+          desc: '针对长文本进行翻译、改写与结构化信息抽取。',
+          input: 0.8,
+          output: 3,
+          context: '64K',
+          color: 'green',
+          symbol: 'book',
+        },
+        {
+          id: 'format',
+          name: 'Data Formatter',
+          provider: 'Studio',
+          code: 'demo-data-formatter',
+          type: '托管 Agent',
+          desc: '将一行无序数据转换为规范的 CSV 表格。',
+          price: 0,
+          color: 'green',
+          symbol: 'grid',
+          agent: true,
+        },
+        {
+          id: 'check',
+          name: 'Review Assistant',
+          provider: 'Studio',
+          code: 'demo-review-assistant',
+          type: '托管 Agent',
+          desc: '从变更摘要中归纳潜在问题与应补充的测试。',
+          price: 0.01,
+          color: 'blue',
+          symbol: 'agent',
+          agent: true,
+        },
+      ];
+      const fixtures = [
+        {
+          id: 'demo-004',
+          target: 'swift',
+          result: '成功',
+          ms: 684,
+          amount: 0.0012,
+          units: '1,200 入 / 300 出',
+        },
+        { id: 'demo-003', target: 'format', result: '成功', ms: 922, amount: 0, units: '免费调用' },
+        { id: 'demo-002', target: 'atlas', result: '上游超时', ms: 30000, amount: 0, units: '未扣费' },
+        { id: 'demo-001', target: 'check', result: '成功', ms: 1789, amount: 0.01, units: '1 次' },
+      ];
+      let transition = false,
+        items = services,
+        rows = [...fixtures],
+        hasKey = false,
+        serial = 0,
+        active = items[0],
+        query = '',
+        type = '全部',
+        codeLang = 'cURL',
+        route = 'home',
+        currentPrompt = '把客户反馈归纳为三个要点。',
+        workload = { input: '1200', output: '300', volume: '10000' },
+        tipTimer;
+      const byId = (id) => services.find((x) => x.id === id);
+      function setPhase(early) {
+        clearTimeout(tipTimer);
+        $('.toast').textContent = '';
+        transition = early;
+        items = early ? services.filter((x) => x.agent) : services;
+        rows = fixtures.filter((r) => !early || byId(r.target).agent);
+        active = items[0];
+        query = '';
+        type = '全部';
+        workload = { input: '1200', output: '300', volume: '10000' };
+        hasKey = false;
+        serial = 0;
+        $('#phase').href = early ? '#target' : '#transition';
+        $('#phase').textContent = early ? '看目标版 →' : '看过渡版 →';
+      }
+      const price = (x) =>
+        x.agent
+          ? x.price === 0
+            ? '免费'
+            : `$${x.price.toFixed(2)} / 次`
+          : `$${x.input.toFixed(2)} 入 · $${x.output.toFixed(2)} 出`;
+      const mark = (x) => `<span class="mark ${x.color}">${icon(x.symbol, 23)}</span>`;
+      const btn = (to, label, primary = false) =>
+        `<a href="#${to}" class="btn ${primary ? 'black' : ''}">${label}</a>`;
+      const tag = (s, c = '') => `<span class="tag ${c}">${s}</span>`;
+      const copyButton = (what, label = '') =>
+        `<button type="button" data-copy="${what}" class="copy" aria-label="复制${label || '内容'}">${icon('copy', 16)}${label}</button>`;
+      const head = (t, desc = '', link = '') =>
+        `<div class="sectionhead"><div><h2>${t}</h2>${desc ? `<p>${desc}</p>` : ''}</div>${link}</div>`;
+      const navLinks = [
+        ['catalog', 'API 目录'],
+        ['play', '调试台'],
+        ['pricing', '价格'],
+        ['docs', '文档'],
+        ['install', '接入工具'],
+        ['market', '社区资源'],
+      ];
+      function header() {
+        const here =
+          route === 'detail'
+            ? 'catalog'
+            : Object.hasOwn(localResources, route) || route === 'agents'
+              ? 'market'
+              : route === 'errors' || route === 'auth'
+                ? 'docs'
+                : route;
+        $('header').innerHTML = `<div class="top">${logo}
+   <button id="menu" aria-label="导航菜单" aria-expanded="false" aria-controls="links">${icon('menu', 22)}</button>
+   <nav id="links">${navLinks.map(([k, n]) => `<a href="#${k}" ${here === k ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</nav>
+   <div class="right"><button data-action="search" class="quick" aria-label="全站搜索">${icon('search', 17)}<kbd>⌘ K</kbd></button>
+   ${btn('console', icon('grid', 16) + '控制台', true)}</div></div>`;
+        $('footer').innerHTML =
+          `<div class="wrap"><div>${logo}<p>AI Gateway · 设计评审版</p></div><nav>${navLinks.map(([k, n]) => `<a href="#${k}">${n}</a>`).join('')}</nav><button data-action="reset">重置演示</button></div>`;
+      }
+      function diagram() {
+        const nodes = [
+          ['terminal', '应用 SDK', 'OpenAI 兼容'],
+          ['code', '编程助手', 'MCP'],
+          ['agent', '智能体', 'A2A'],
+        ];
+        const path = (y) =>
+          `M0 ${y} C160 ${y} 90 100 250 100 S340 ${transition ? (y === 26 ? 64 : 136) : y} 500 ${transition ? (y === 26 ? 64 : 136) : y}`;
+        return `<div class="network">
+   <div class="sources">${nodes.map(([i, n, a]) => `<div>${icon(i, 20)}<strong>${n}</strong><small>${a}</small></div>`).join('')}</div>
+   <div class="wires" aria-hidden="true">
+     <svg viewBox="0 0 500 200" preserveAspectRatio="none">${[26, 100, 174].map((y) => `<path d="${path(y)}"/><path class="flow" d="${path(y)}"/>`).join('')}</svg>
+     <div class="hub">${icon('tako', 33)} <strong>TakoAPI</strong></div>
+   </div>
+   <div class="sinks">${(transition ? items : [items[0], items[1], items[4]]).map((x) => `<a href="#detail/${x.id}">${mark(x)}<strong>${x.name}</strong><i></i></a>`).join('')}</div>
+ </div>`;
+      }
+      const card = (x) => `<a class="card" href="#detail/${x.id}">
+ <div class="flex">${mark(x)}<div><h3>${x.name}</h3><small>${x.provider} · ${x.type}</small></div>${icon('arrow', 17)}</div>
+ <p>${x.desc}</p>
+ <div class="chips">${x.agent ? tag('A2A') + tag('调用') : tag(x.context) + tag('流式')}</div>
+ <div class="line"><strong>${price(x)}</strong><small>${x.agent ? '按次' : '/ 百万 tokens'}</small></div></a>`;
+      const extensions = [
+        ['agents', 'agent', 'Agent 市集', '从场景找托管服务，查看协议、健康与价格。', '浏览智能体'],
+        ['projects', 'fork', '开源项目', '按 GitHub 星标发现项目，在自己的环境部署。', '查找项目'],
+        ['skills', 'layers', 'Skills', '按编程助手和类别筛选，复制本地安装命令。', '浏览技能'],
+        ['scenarios', 'grid', '使用场景', '从研究、开发、自动化任务出发，找可用资源。', '查看场景'],
+        ['publish', 'box', '发布与提交', '通过 AgentCard 或仓库链接提交，跟踪审核状态。', '查看提交流程'],
+        ['install', 'terminal', '安装与 MCP', '将 TakoAPI 接入 Claude Code、Codex 或 OpenCode。', '选择工具'],
+      ];
+      function shelf(limit = 6) {
+        return `<div class="cards resources">${extensions
+          .slice(0, limit)
+          .map(
+            ([k, i, n, d, cta]) =>
+              `<a class="card" href="#${k}">${icon(i, 26)}<h3>${n}</h3><p>${d}</p><b>${cta} ${icon('arrow', 16)}</b></a>`
+          )
+          .join('')}</div>`;
+      }
+      function home() {
+        return `<section class="hero">
+   <div class="over"><span></span> TAKOAPI &nbsp; / &nbsp; AI GATEWAY</div>
+   <h1>一个 API，${transition ? '调用<span>托管智能体' : '接入<span>模型与智能体'}</span></h1>
+   <p>${transition ? '通过 A2A、OpenAI 兼容接口或 MCP 接入，查看每次调用记录。' : '用同一把密钥调用不同服务。调用前看清价格，调用后追踪每笔用量。'}</p>
+   <div class="address"><code id="base">https://takoapi.com/v1</code>${copyButton('base', '')}</div>
+   <div class="actions">${btn('trial', icon('pulse', 17) + '免费试调 API', true)}${btn('catalog', '浏览 API 目录 ' + icon('arrow', 17))}</div>
+   <div class="guide"><a href="#keys">获取 API Key</a>　·　<a href="#install">通过 MCP 接入 ${icon('arrow', 14)}</a></div>
+ </section>
+ <div class="wrap">
+  <section class="gateway"><div class="line"><strong class="flex">${icon('pulse')} 请求路径</strong>
+    <div class="switch"><button aria-pressed="true" data-display="route">统一接入</button><button data-display="code" aria-pressed="false">请求示例</button></div></div>
+    <div id="visual">${diagram()}</div>
+    <div class="line sub"><span>密钥验证　/　目标路由　/　计量与日志</span><a href="#play">打开调试台 ${icon('arrow', 15)}</a></div>
+  </section>
+  <section class="chunk">${head('选择第一条调用路径', '每项服务都标出计费单位和支持的协议。', btn('catalog', '全部 API ' + icon('arrow', 16)))}<div class="cards">${(transition ? items : [items[0], items[2], items[4]]).map(card).join('')}</div></section>
+  <section class="chunk">${head('先了解一次请求的费用', transition ? '查看托管 Agent 每次调用的价格。' : '按输入和输出分别计价。智能体按次计价，单独列出。', btn('pricing', '估算费用 ' + icon('arrow', 16)))}${priceTable(items.slice(0, 3))}</section>
+  <section class="chunk">${head('社区与工具', '继续探索 TakoAPI 上的智能体、开源项目和本地技能。', btn('market', '更多资源 ' + icon('arrow', 16)))}${shelf(6)}</section>
+  <section class="chunk faq">${head('接入前常见问题')}<div>${[
+    [
+      '之前的 Agent slug 还能用吗？',
+      '可以。原有 slug 保持原意。' + (transition ? '' : '直连模型使用以 model: 开头的独立 ID。'),
+    ],
+    [
+      '哪些内容可以直接调用？',
+      (transition ? '' : '已开放的模型和') +
+        '已获批、有可用端点的托管 Agent 可以直接调用。开源项目需要自托管，Skills 安装在本地。',
+    ],
+    [
+      '怎样查一笔费用？',
+      '在控制台的请求日志里查看状态、耗时、计费单位和平台扣费。上游单独收款时，以对应上游凭证为准。',
+    ],
+  ]
+    .map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
+    .join('')}</div></section>
+ </div>`;
+      }
+
+      function start(title, desc, extra = '') {
+        return `<div class="intro"><div><h1>${title}</h1><p>${desc}</p></div>${extra}</div>`;
+      }
+      const types = ['全部', '模型', '托管 Agent', '免费'];
+      function matches(x, q) {
+        return [x.name, x.provider, x.type, x.desc, x.code]
+          .join(' ')
+          .toLowerCase()
+          .includes(q.trim().toLowerCase());
+      }
+      function filtered() {
+        return items.filter(
+          (x) =>
+            (type === '全部' ||
+              (type === '模型' && !x.agent) ||
+              (type === '托管 Agent' && x.agent) ||
+              (type === '免费' && x.price === 0)) &&
+            matches(x, query)
+        );
+      }
+      function catalog() {
+        return (
+          start(
+            'API 目录',
+            '选择可以直接调用的' +
+              (transition ? '' : '模型和') +
+              '托管 Agent。自托管项目和本地技能在社区资源中。',
+            `<label class="search">${icon('search')}<input id="filter" type="search" aria-label="筛选 API" placeholder="搜索名称、功能或服务商" value="${safe(query)}"></label>`
+          ) +
+          `<div class="split"><aside><div class="sidehead">调用类型</div><div class="rail">${types.map((t, i) => (transition && t === '模型' ? '' : `<button data-type="${t}" aria-pressed="${type === t}">${icon(['grid', 'box', 'agent', 'spark'][i])}${t}</button>`)).join('')}</div><div class="sidehead muted">本地使用</div><div class="rail muted"><a href="#projects">${icon('fork')}开源项目</a><a href="#skills">${icon('layers')}Skills</a></div></aside>
+ <section><div class="line"><strong id="count" aria-live="polite"></strong><a href="#pricing">比较价格 ${icon('arrow', 15)}</a></div><div id="results" class="cards"></div></section></div>`
+        );
+      }
+      function updateCatalog() {
+        let a = filtered();
+        $('#count').textContent = `${a.length} 个示例 API`;
+        $('#results').innerHTML = a.length
+          ? a.map(card).join('')
+          : `<div class="blank"><h3>没有匹配的 API</h3><p>可清除筛选或去社区查找本地工具。</p><button data-action="clear" class="btn">清除筛选</button> ${btn('market', '社区资源')}</div>`;
+      }
+      function example(x, lang = codeLang) {
+        const base = 'https://takoapi.com/v1',
+          target = x.code;
+        const path = x.agent ? `/agents/${target}/message` : '/chat/completions';
+        const guard = x.agent && x.price === 0;
+        const body = x.agent
+          ? { text: 'name: Ada, city: Seattle' }
+          : { model: target, messages: [{ role: 'user', content: 'Hello' }], max_tokens: 300 };
+        if (lang === 'Python')
+          return `import os, requests
+
+r = requests.post(
+    "${base}${path}",
+    headers={"Authorization": "Bearer " + os.environ["TAKO_KEY"]${guard ? ', "X-Tako-Free-Only": "1"' : ''}},
+    json=${JSON.stringify(body, null, 2).split('\n').join('\n    ')},
+    timeout=35,
+)
+r.raise_for_status()
+print(r.json())`;
+        return `curl ${base}${path} \\
+  -H "Authorization: Bearer $TAKO_KEY" \\
+  -H "Content-Type: application/json"${guard ? ' \\\n  -H "X-Tako-Free-Only: 1"' : ''} \\
+  -d '${JSON.stringify(body, null, 2)}'`;
+      }
+      function codebox(x) {
+        return `<div class="codebox"><div class="line"><div>${['cURL', 'Python'].map((k) => `<button data-lang="${k}" aria-pressed="${k === codeLang}">${k}</button>`).join('')}</div>${copyButton('snippet', '复制')}</div><pre tabindex="0" id="snippet">${safe(example(x))}</pre></div>`;
+      }
+      function detail(x) {
+        return `<a class="back" href="#catalog">← API 目录</a>
+ <div class="intro detail"><div class="flex">${mark(x)}<div><h1>${x.name}</h1><p>${x.provider} · ${x.type}</p></div></div>
+ <div class="actions">${btn('pricing/' + x.id, '估算费用')}${btn('play/' + x.id, '在调试台打开 ' + icon('arrow'), true)}</div></div>
+ <div class="two"><div><h2>接口概览</h2><p>${x.desc}</p>
+ <div class="facts">${[
+   ['目标 ID', `<code>${x.code}</code>`],
+   ['协议', x.agent ? 'A2A / OpenAI 兼容' : 'OpenAI 兼容 · Chat Completions'],
+   ['输入与输出', x.agent ? '文本 → 文本' : '文本 → 文本 · 支持流式'],
+   ...(x.agent ? [] : [['示例限制', `${x.context} 上下文 · 最多输出 4,096 tokens`]]),
+   ['计费', price(x) + (x.agent ? '' : ' / 百万 tokens')],
+   ['收款方', 'TakoAPI 平台'],
+   ['状态', tag('仅供演示', 'violet')],
+ ]
+   .map(([k, v]) => `<div class="line"><span>${k}</span><b>${v}</b></div>`)
+   .join('')}</div>
+ <p>${x.agent ? '已有应用可继续用原 slug。示例展示原生 A2A 的简写请求。' : '直连模型属于规划能力。线上接入时，请将示例 ID 替换为目录中已开放的模型。'}</p>
+ </div><div><h2>接入示例</h2><p>通过环境变量设置 TAKO_KEY，示例中不含密钥。</p>${codebox(x)}<p><a href="#docs">鉴权与错误处理 →</a></p></div></div>`;
+      }
+      function priceTable(arr) {
+        if (transition)
+          return `<div class="table"><table><caption class="sr">托管 Agent 示例价目表</caption><thead><tr><th>服务</th><th>协议</th><th>每次调用</th><th>操作</th></tr></thead><tbody>${arr.map((x) => `<tr><td><a class="flex" href="#detail/${x.id}">${mark(x)}${x.name}</a></td><td>A2A</td><td>${price(x)}</td><td><a href="#play/${x.id}">调试 →</a></td></tr>`).join('')}</tbody></table></div>`;
+        return `<div class="table"><table><caption class="sr">演示价目表，单位为美元</caption><thead><tr><th>服务</th><th>输入 / 百万 tokens</th><th>输出 / 百万 tokens</th><th>每次调用</th><th>操作</th></tr></thead>
+ <tbody>${arr.map((x) => `<tr><td><a class="flex" href="#detail/${x.id}">${mark(x)}${x.name}</a></td><td>${x.agent ? '—' : '$' + x.input.toFixed(2)}</td><td>${x.agent ? '—' : '$' + x.output.toFixed(2)}</td><td>${x.agent ? price(x) : '—'}</td><td><a href="#play/${x.id}">调试 →</a></td></tr>`).join('')}</tbody></table></div>`;
+      }
+      const selectTarget = (x) =>
+        `<label>调用目标<select id="target">${items.map((v) => `<option value="${v.id}" ${v === x ? 'selected' : ''}>${v.name} · ${v.type}</option>`).join('')}</select></label>`;
+      const charge = (x, i = 1200, o = 300) =>
+        x.agent
+          ? x.price
+          : Math.round((i * Math.round(x.input * 100) + o * Math.round(x.output * 100)) / 100) / 1e6;
+      const money = (n) => '$' + n.toFixed(6);
+      function pricing(x) {
+        return (
+          start(
+            '调用前，算清每一笔费用。',
+            transition
+              ? '以美元显示托管智能体每次调用的示例价格。'
+              : '以美元显示演示单价。输入与输出分开计算，智能体单独按次计价。'
+          ) +
+          `<div class="calc"><div class="inputs">${selectTarget(x)}
+ <div class="gridinput">${x.agent ? '' : `<label>单次输入 tokens<input type="number" min="0" max="256000" id="input" value="${safe(workload.input)}"></label><label>单次输出 tokens<input type="number" min="0" max="4096" id="output" value="${safe(workload.output)}"></label>`}<label>月请求数<input type="number" min="1" max="100000000" id="volume" value="${safe(workload.volume)}"></label></div></div>
+ <div class="estimate" aria-live="polite"></div></div>
+ ${head('演示价目表', '不同单位的服务不做混合比价。')}${priceTable(items)}`
+        );
+      }
+      function calc() {
+        const input = Number($('#input')?.value || 0),
+          output = Number($('#output')?.value || 0),
+          n = Number($('#volume').value);
+        const invalid = [...document.querySelectorAll('.calc input')].find(
+          (el) => !el.value || !el.checkValidity()
+        );
+        const over = !active.agent && input + output > parseInt(active.context) * 1000;
+        const each = charge(active, input, output);
+        $('.estimate').innerHTML =
+          invalid || over
+            ? `<strong>${over ? '已超过示例模型的上下文限制' : invalid.closest('label').textContent + ' 需为 ' + invalid.min + ' 到 ' + invalid.max + ' 的整数'}</strong>`
+            : `<span>预计每月费用 · USD</span><strong>$${(each * n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}</strong><div>单次 ${money(each)} × ${n.toLocaleString('en-US')} 次</div>`;
+      }
+      function trial() {
+        return (
+          start('免费试调 API', '先确认服务与消息。你点击发送后才会在本地生成记录。', btn('keys', '管理密钥')) +
+          `<div class="two lab">
+           <section class="panel">
+            <div class="flex">${mark(byId('format'))}<div><h2>Data Formatter</h2><small>托管 Agent · A2A · 仅限免费</small></div></div>
+            <label>试调消息<textarea id="trialPrompt" maxlength="4000" rows="3">name: Ada, city: Seattle</textarea></label>
+            <p>${hasKey ? '使用当前演示密钥。' : '尚无演示密钥。可直接创建并试调，也可以'}${hasKey ? '' : '<a href="#keys">只创建密钥</a>。'}</p>
+            <div class="actions"><button class="btn black" data-action="trialRun">${hasKey ? '免费发送演示请求' : '创建演示密钥并免费发送'} ${icon('arrow', 16)}</button></div>
+            <small>只模拟免费服务。示例结果固定，输入不会发往网络。</small>
+           </section>
+           <section class="output"><h2>试调结果</h2><div id="trialOutput" role="status"><div class="blank">${icon('terminal', 30)}<p>等待你确认发送</p></div></div></section>
+         </div>`
+        );
+      }
+      function play(x) {
+        return (
+          start(
+            '调试台',
+            '选择一个目标，预览请求与响应。演示使用固定样本，任何输入都不会发往服务器。',
+            btn('logs', '查看日志 ' + icon('arrow', 16))
+          ) +
+          `<div class="two lab"><section class="panel">${selectTarget(x)}
+ <div class="line sub"><span>${price(x)}${x.agent ? '' : ' / 百万 tokens'}</span><a href="#detail/${x.id}">接口详情 →</a></div>
+ <label>消息<textarea id="prompt" rows="5" maxlength="4000">${safe(currentPrompt)}</textarea></label>
+ <label>模拟响应<select id="scenario"><option>成功</option><option>402 · 余额不足</option><option>429 · 达到限流</option><option>502 · 上游失败</option></select></label>
+ <div class="line"><small>本次演示不扣费</small><button data-action="run" class="btn black">模拟调用 ${icon('arrow', 16)}</button></div></section>
+ <section class="output"><h2>响应</h2><div id="result" role="status"><div class="blank">${icon('terminal', 30)}<p>等待请求</p></div></div></section></div>`
+        );
+      }
+      function run() {
+        if (!$('#prompt').value.trim()) {
+          toast('请先填写消息');
+          $('#prompt').focus();
+          return;
+        }
+        clearTimeout(tipTimer);
+        $('.toast').textContent = '';
+        const state = $('#scenario').selectedIndex;
+        const status = ['成功', '余额不足', '达到限流', '上游失败'][state];
+        const request = {
+          id: nextRequestId(),
+          target: active.id,
+          result: status,
+          ms: [684, 18, 12, 850][state],
+          amount: state ? 0 : charge(active),
+          units: state ? '未扣费' : active.agent ? (active.price ? '1 次' : '免费调用') : '1,200 入 / 300 出',
+        };
+        rows.unshift(request);
+        const result = [
+          '响应样本已生成。实际输出由你选择的服务决定。',
+          '请查看可用余额或改选免费 Agent。',
+          '请稍后手动重试，系统不会自动重发。',
+          '上游暂不可用，请先检查日志。',
+        ][state];
+        const dest = ['logs', 'billing', 'errors', 'logs'][state];
+        $('#result').innerHTML =
+          `<div class="line">${tag([200, 402, 429, 502][state] + ' · ' + status, state ? 'orange' : 'green')}<code>${request.ms} ms</code></div>
+ <pre tabindex="0">${result}\n\n${JSON.stringify({ request_id: request.id, target: active.code, usage: request.units, billed_usd: money(request.amount) }, null, 2)}</pre>
+ <a href="#${dest}">${['查看请求记录', '打开账单', '查看限流说明', '查看失败记录'][state]} →</a>`;
+      }
+
+      const nextRequestId = () => 'demo-' + String(Number(rows[0].id.slice(5)) + 1).padStart(3, '0');
+      const consolePages = [
+        ['console', 'grid', '概览', '概览'],
+        ['keys', 'key', 'API 密钥', '密钥'],
+        ['usage', 'bars', '用量分析', '用量'],
+        ['logs', 'pulse', '请求日志', '日志'],
+        ['billing', 'wallet', '账单与余额', '账单'],
+      ];
+      function logs(n = rows.length, list = rows) {
+        if (!list.length)
+          return '<div class="blank" role="status">没有匹配的请求。请清空搜索条件或换一个请求 ID。</div>';
+        return `<div class="table"><table><caption class="sr">最近的演示调用</caption><thead><tr><th>请求 ID</th><th>目标</th><th>状态</th><th>耗时</th><th>费用（USD）</th></tr></thead><tbody>${list
+          .slice(0, n)
+          .map(
+            (r) =>
+              `<tr><td><button data-log="${r.id}">${r.id}</button></td><td>${byId(r.target).name}</td><td>${tag(r.result, r.result === '成功' ? 'green' : 'orange')}</td><td>${r.ms} ms</td><td>${money(r.amount)}</td></tr>`
+          )
+          .join('')}</tbody></table></div>`;
+      }
+      function usage() {
+        return `<div class="usage">${items
+          .map((x) => {
+            const matches = rows.filter((r) => r.target === x.id);
+            if (!matches.length) return '';
+            const amount = matches.reduce((s, r) => s + r.amount, 0);
+            const ok = matches.filter((r) => r.result === '成功').length;
+            return `<a href="#logs/${x.id}"><div class="line"><b>${x.name}</b><code>${money(amount)}</code></div>
+   <div class="volume"><i style="width:${(100 * ok) / rows.length}%"></i><em style="width:${(100 * (matches.length - ok)) / rows.length}%"></em></div>
+   <div class="line"><small>${matches.length} 次 · 成功 ${ok} · 失败 ${matches.length - ok}</small><span>查看日志 →</span></div></a>`;
+          })
+          .join('')}</div>`;
+      }
+      function makeConsole(mode, scoped) {
+        const total = rows.reduce((s, r) => s + r.amount, 0),
+          balance = 20 - total;
+        const table = `<div class="stats">${[
+          ['可用余额', money(balance)],
+          ['演示请求', rows.length + ' 次'],
+          ['平台扣费', money(total)],
+        ]
+          .map(([k, v]) => `<div><small>${k}</small><strong>${v}</strong></div>`)
+          .join('')}</div>`;
+        const next = btn('play', '模拟请求 ' + icon('arrow', 16), true);
+        const getKey = `<button class="btn black" data-action="newkey">${icon('key', 16)}创建演示密钥</button>`;
+        let body;
+        if (mode === 'console') {
+          body =
+            head('概览', '个人工作区 · 仅展示示例记录', next) +
+            table +
+            (rows.some((r) => !fixtures.includes(r) && r.result === '成功')
+              ? `<div class="panel onboard"><div><h3>已完成首次试调</h3><p>现在可以查看请求记录和费用。</p></div>${btn('logs', '查看请求记录')}</div>`
+              : `<div class="panel onboard"><div><h3>${hasKey ? '密钥已创建，试一次调用' : '试试第一个免费 Agent'}</h3><p>确认消息后再发送，无需充值。</p></div>${btn('trial', '免费试调 API', true)}</div>`) +
+            head('最近请求', '', btn('logs', '全部记录 →')) +
+            logs(4);
+        } else if (mode === 'keys') {
+          body =
+            head('API 密钥', '请将密钥保存在服务端的环境变量中。', getKey) +
+            (hasKey
+              ? `<div class="panel line key-item">
+                  <div><div class="flex"><strong>开发环境 · ${serial}</strong>${tag('有效', 'green')}</div>
+                  <p><code>demo_only_••••</code>　创建于本次演示</p></div>
+                  <div class="actions">${btn('play/format', '去调试')}<button class="btn danger" data-action="revoke">撤销</button></div>
+                 </div>`
+              : `<div class="blank">${icon('key', 30)}<h3>还没有密钥</h3><p>本原型仅演示一把本地模拟密钥，不具备调用权限。</p></div>`);
+        } else if (mode === 'usage') {
+          body =
+            head('用量分析', '本次演示 · 包含初始样本和刚刚模拟的请求。', next) +
+            table +
+            head('按服务查看', '条形长度表示占总请求数的比例。紫色为成功，琥珀色为失败。') +
+            usage();
+        } else if (mode === 'logs') {
+          const term = scoped ? active.name : '';
+          body =
+            head('请求日志', '选择请求 ID 查看计量和费用明细。', next) +
+            `<label class="search logsearch">${icon('search')}<input id="logFilter" type="search" value="${term}" aria-label="搜索请求" placeholder="请求 ID、目标或状态"></label>
+    <div id="logRows">${logs(rows.length, scoped ? rows.filter((r) => r.target === active.id) : rows)}</div>`;
+        } else {
+          body =
+            head('账单与余额', '本页模拟以 20 USD 为初始余额的预付账户。') +
+            table +
+            head('账本', '仅列出余额发生变化的记录。') +
+            `<div class="facts">${rows
+              .filter((r) => r.amount)
+              .map(
+                (r) =>
+                  `<div class="line"><button data-log="${r.id}">${byId(r.target).name} · ${r.id}</button><code>−${money(r.amount)}</code></div>`
+              )
+              .join(
+                ''
+              )}<div class="line"><span>模拟入账</span><code>+$20.000000</code></div></div><p>正式版根据账户可用渠道展示充值方式、手续费与到账金额。演示中不发起支付。</p>`;
+        }
+        const sections = consolePages
+          .map(
+            ([k, i, n, short]) =>
+              `<a href="#${k}" aria-label="${n}" ${k === mode ? 'aria-current="page"' : ''}>${icon(i)}<span>${n}</span><span class="compact">${short}</span></a>`
+          )
+          .join('');
+        return `<div class="split console"><aside><div class="sidehead">个人工作区</div><nav class="rail" aria-label="控制台分区">${sections}</nav></aside><section>${body.replace('<h2>', '<h1>').replace('</h2>', '</h1>')}</section></div>`;
+      }
+      const docPages = {
+        docs: [
+          '快速开始',
+          '1. 在控制台创建开发密钥，用环境变量 TAKO_KEY 保存。',
+          '2. 在目录中选一个已开放的模型或托管 Agent。模型 ID 与 Agent slug 不可混用。',
+          '3. 替换下面的示例 ID，在服务端发送请求。进入日志核对状态和费用。',
+        ],
+        auth: [
+          '身份验证',
+          '发送 Authorization 头，使用 Bearer 和网关密钥。不要使用提交技能的凭证。',
+          '错误 401 时检查密钥是否撤销或复制不完整。不要将密钥粘贴到对话里。',
+        ],
+        errors: [
+          '错误与限流',
+          '402 可能表示平台余额不足或需要上游付款，应先确认收款方。',
+          '409 时检查是否仍然免费。429 时遵循 Retry-After。',
+          '流中断时核对请求状态，避免重复提交。',
+        ],
+        install: [
+          '接入工具',
+          '把 MCP 服务添加到支持它的客户端。先使用只读工具搜索并检查目标。',
+          'search_agents、get_agent 和 search_skills 可用于发现。invoke_agent 只调用托管 Agent。',
+          '需要安装本地技能时，可在终端使用 npx takoapi-install。请先核对安装来源及范围。',
+        ],
+      };
+      function docs(k) {
+        const [title, ...paras] = docPages[k];
+        if (transition && k === 'docs')
+          paras[1] = '2. 从目录选择托管 Agent，复制其 slug。选择免费服务时使用 X-Tako-Free-Only 保护。';
+        return `<div class="split console docs"><aside><div class="sidehead">开发文档</div><div class="rail">${Object.entries(
+          docPages
+        )
+          .map(([id, info]) => `<a href="#${id}" ${k === id ? 'aria-current="page"' : ''}>${info[0]}</a>`)
+          .join('')}</div></aside>
+ <article><h1>${title}</h1>${paras.map((p) => `<p>${p}</p>`).join('')}
+ ${k === 'install' ? `<div class="codebox"><div class="line"><span>Claude Code · MCP</span>${copyButton('snippet', '复制')}</div><pre id="snippet" tabindex="0">claude mcp add --transport http takoapi https://takoapi.com/mcp</pre></div>` : codebox(active)}
+ <div class="actions">${btn('keys', '查看 API 密钥')}${btn('play', '前往调试台', true)}</div></article></div>`;
+      }
+      const localResources = {
+        projects: [
+          ['Agent Toolkit', '多智能体工具库', '查看仓库'],
+          ['Runner', '本地工作流执行器', '查看部署说明'],
+          ['Vector Kit', '语义检索助手', '查看仓库'],
+        ],
+        skills: [
+          ['整理提交记录', 'Codex · 版本发布', '查看安装说明'],
+          ['界面检查', 'Claude Code · 前端', '查看安装说明'],
+          ['数据清洗', 'OpenClaw · 数据处理', '查看安装说明'],
+        ],
+        scenarios: [
+          ['开发与代码', '审查变更、生成测试', '选择代码模型'],
+          ['数据处理', '提取字段、转换格式', '试用格式化 Agent'],
+          ['研究与分析', '比较并总结资料', '选择推理模型'],
+        ],
+        publish: [
+          ['发布 Agent', '提交 AgentCard 链接或手动填写端点、协议、价格。', '预览步骤'],
+          ['提交 Skill', '从 GitHub 或 ClawSkills 导入，补充简介与使用示例。', '预览步骤'],
+        ],
+      };
+      function community(k) {
+        if (k === 'market')
+          return (
+            start('社区资源', '在这里发现托管智能体、开源项目和本地技能，或向社区发布你的作品。') + shelf()
+          );
+        const [, , title, desc] = extensions.find((v) => v[0] === k);
+        if (k === 'scenarios' && transition)
+          return (
+            `<a class="back" href="#market">← 社区资源</a>` +
+            start(title, desc) +
+            `<div class="cards resources">${items.map(card).join('')}</div>`
+          );
+        const cards =
+          k === 'agents'
+            ? items
+                .filter((x) => x.agent)
+                .map(card)
+                .join('')
+            : localResources[k]
+                .map(
+                  ([n, d, action], i) =>
+                    `<article class="card">${tag(k === 'projects' ? '需要自托管' : k === 'skills' ? '本地安装' : title, 'violet')}<h3>${n}</h3><p>${d}</p>${k === 'scenarios' ? btn(['detail/code', 'play/format', 'detail/atlas'][i], action + ' →') : `<button class="btn" data-resource="${i}">${action} →</button>`}</article>`
+                )
+                .join('');
+        return (
+          `<a class="back" href="#market">← 社区资源</a>` +
+          start(title, desc, btn('publish', '发布与提交')) +
+          `<div class="cards resources">${cards}</div>`
+        );
+      }
+      const views = { home, catalog, detail, pricing, play, trial };
+      function render() {
+        const parts = location.hash.slice(1).split('/');
+        route = parts[0] || 'home';
+        if (route === 'transition' || route === 'target') {
+          setPhase(route === 'transition');
+          route = 'home';
+        }
+        const missing = parts[1] && !items.some((x) => x.id === parts[1]);
+        if (parts[1] && !missing) active = byId(parts[1]);
+        if (
+          !Object.hasOwn(views, route) &&
+          !Object.hasOwn(docPages, route) &&
+          !consolePages.some((a) => a[0] === route) &&
+          !extensions.some((e) => e[0] === route) &&
+          route !== 'market'
+        )
+          route = 'home';
+        const isConsole = consolePages.some((a) => a[0] === route);
+        const body = missing
+          ? start(
+              '当前版本没有这个服务',
+              '请返回目录重新选择。未发送任何请求。',
+              btn('catalog', '返回目录', true)
+            )
+          : Object.hasOwn(views, route)
+            ? views[route](active)
+            : isConsole
+              ? makeConsole(route, parts[1])
+              : Object.hasOwn(docPages, route)
+                ? docs(route)
+                : community(route);
+        header();
+        const main = $('main');
+        main.innerHTML = route === 'home' ? body : `<div class="wrap page">${body}</div>`;
+        labelTableCells(main);
+        if (!missing && route === 'catalog') updateCatalog();
+        if (!missing && route === 'pricing') calc();
+        document.title = `${main.querySelector('h1,h2')?.innerText || 'AI Gateway'} · TakoAPI 设计原型`;
+      }
+      function labelTableCells(container) {
+        for (const table of container.querySelectorAll('table')) {
+          const heads = [...table.querySelectorAll('th')].map((cell) => cell.textContent);
+          for (const row of table.querySelectorAll('tbody tr'))
+            [...row.cells].forEach((cell, i) => (cell.dataset.th = heads[i]));
+        }
+      }
+      const dialog = $('dialog');
+      dialog.addEventListener('close', () => {
+        if (!dialog.open) dialog.replaceChildren();
+      });
+      function pop(title, content) {
+        dialog.innerHTML = `<div class="line"><h2 id="dialogTitle">${title}</h2><button data-action="close" aria-label="关闭">${icon('close', 21)}</button></div>${content}<div class="feedback" role="status"></div>`;
+        if (!dialog.open) dialog.showModal();
+      }
+      function toast(text) {
+        const dest = dialog.open ? $('.feedback') : $('.toast');
+        clearTimeout(tipTimer);
+        $('.toast').textContent = '';
+        dest.textContent = text;
+        tipTimer = setTimeout(() => (dest.textContent = ''), 2400);
+      }
+      function searchAll(s = '') {
+        const results = items.filter((x) => matches(x, s)).map((x) => ['detail/' + x.id, x.name, x.type]);
+        const pages = extensions
+          .filter((e) => e.slice(2).join(' ').toLowerCase().includes(s.toLowerCase()))
+          .map(([k, , name]) => [k, name, '社区与工具']);
+        for (const [k, [n]] of Object.entries(docPages))
+          if (k !== 'install' && ('文档 ' + n).includes(s.trim())) pages.push([k, n, '开发文档']);
+        $('#hits').innerHTML =
+          [...results, ...pages]
+            .map(([k, n, t]) => `<a class="line" href="#${k}">${n}<small>${t}</small></a>`)
+            .join('') || '<p>没有匹配项，试试“代码”或“技能”。</p>';
+      }
+      const actions = {
+        search() {
+          pop(
+            '搜索 TakoAPI',
+            '<input id="global" type="search" aria-label="搜索" placeholder="查找 API 或社区资源" autofocus><div id="hits"></div>'
+          );
+          searchAll();
+        },
+        close() {
+          dialog.close();
+        },
+        reset() {
+          setPhase(false);
+          currentPrompt = '把客户反馈归纳为三个要点。';
+          codeLang = 'cURL';
+          location.hash = 'home';
+          render();
+          window.scrollTo(0, 0);
+          toast('已重置演示');
+        },
+        clear() {
+          type = '全部';
+          query = '';
+          render();
+        },
+        run,
+        trialRun() {
+          const prompt = $('#trialPrompt');
+          if (!prompt.value.trim()) {
+            prompt.focus();
+            toast('请先填写消息');
+            return;
+          }
+          clearTimeout(tipTimer);
+          $('.toast').textContent = '';
+          const issued = !hasKey;
+          if (issued) {
+            hasKey = true;
+            serial++;
+          }
+          const request = {
+            id: nextRequestId(),
+            target: 'format',
+            result: '成功',
+            ms: 922,
+            amount: 0,
+            units: '免费调用',
+          };
+          rows.unshift(request);
+          const trigger = $('[data-action=trialRun]');
+          trigger.disabled = true;
+          trigger.textContent = '本次演示已完成';
+          prompt.readOnly = true;
+          prompt.closest('.panel').querySelector('p').textContent = '使用开发环境演示密钥 · ' + serial;
+          $('#trialOutput').innerHTML =
+            `<div class="line">${tag('200 · 已完成', 'green')}<code>${request.id}</code></div><pre>name,city\nAda,Seattle</pre><p>平台扣费 $0.000000</p><div class="actions">${btn('logs/format', '查看日志') + btn('play/format', '继续调试', true)}</div>`;
+          if (issued)
+            pop(
+              '保存演示密钥',
+              `<p>首次免费请求已完成。演示密钥只展示一次，不具备实际调用权限。</p><div class="address"><code id="keyText">demo_only_${serial}_not_a_real_key</code>${copyButton('keyText')}</div><button class="btn black" data-action="close">查看试调结果</button>`
+            );
+        },
+        newkey() {
+          if (hasKey) {
+            toast('演示仅支持一把密钥，可先撤销。');
+            return;
+          }
+          hasKey = true;
+          serial++;
+          render();
+          pop(
+            '保存演示密钥',
+            `<p>下次只显示前缀。以下是无权限的占位符，请勿输入真实密钥。</p><div class="address"><code id="keyText">demo_only_${serial}_not_a_real_key</code>${copyButton('keyText')}</div>${btn('play/format', '试用免费 Agent →', true)}`
+          );
+        },
+        revoke() {
+          pop(
+            '撤销开发环境密钥？',
+            '<p>使用此密钥的调用会停止。这里只影响本地原型。</p><button class="btn" data-action="close">取消</button> <button class="btn black" data-action="confirm">确认撤销</button>'
+          );
+        },
+        confirm() {
+          hasKey = false;
+          dialog.close();
+          render();
+          toast('演示密钥已撤销');
+        },
+      };
+      document.addEventListener('click', async (e) => {
+        const el = e.target.closest('button,a');
+        if (!el) return;
+        const d = el.dataset;
+        if (el.matches('.skip')) {
+          e.preventDefault();
+          $('main').focus();
+          return;
+        }
+        if (el.id === 'menu') {
+          const open = $('#links').classList.toggle('open');
+          el.setAttribute('aria-expanded', String(open));
+          return;
+        }
+        if (el.matches('a')) {
+          if (dialog.open) dialog.close();
+          $('#links').classList.remove('open');
+          $('#menu').setAttribute('aria-expanded', 'false');
+          if (el.hash === location.hash) window.scrollTo(0, 0);
+        }
+        if (d.action) actions[d.action]();
+        if (d.type) {
+          type = d.type;
+          document
+            .querySelectorAll('[data-type]')
+            .forEach((b) => b.setAttribute('aria-pressed', String(d.type === b.dataset.type)));
+          updateCatalog();
+        }
+        if (d.copy) {
+          const code = document.getElementById(d.copy);
+          try {
+            await navigator.clipboard.writeText(code.textContent);
+            toast('已复制');
+          } catch {
+            getSelection().selectAllChildren(code);
+            toast('已选中内容，请手动复制');
+          }
+        }
+        if (d.lang) {
+          codeLang = d.lang;
+          $('#snippet').textContent = example(route === 'home' ? items[0] : active);
+          document
+            .querySelectorAll('[data-lang]')
+            .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === d.lang)));
+        }
+        if (d.display) {
+          $('#visual').innerHTML = d.display === 'code' ? codebox(items[0]) : diagram();
+          document
+            .querySelectorAll('[data-display]')
+            .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.display === d.display)));
+        }
+        if (d.log) {
+          const r = rows.find((v) => v.id === d.log);
+          pop(
+            '请求详情',
+            `<p>${r.id} · ${r.result}</p><div class="facts">${[
+              ['目标', byId(r.target).name],
+              ['耗时', r.ms + ' ms'],
+              ['计量', r.units],
+              ['平台扣费', money(r.amount)],
+            ]
+              .map(([n, v]) => `<div class="line"><span>${n}</span><strong>${v}</strong></div>`)
+              .join(
+                ''
+              )}</div><div class="actions">${btn('play/' + r.target, '回到调试台')}${r.amount && route !== 'billing' ? btn('billing', '查看账本', true) : ''}</div>`
+          );
+        }
+        if (d.resource) {
+          const [name, desc] = localResources[route][Number(d.resource)];
+          const next =
+            route === 'projects'
+              ? '正式版在这里展示 GitHub 源码、许可证和 README。仅供自托管。'
+              : route === 'skills'
+                ? '正式版在这里展示来源、安装命令与适用工具。请在本地核查权限后安装。'
+                : '填写资料 → 预览 → 提交审核 → 在个人中心查看结果。';
+          pop(name, `<p>${desc}</p><p>${next}</p><small>示意资源，未连接外部服务。</small>`);
+        }
+      });
+      document.addEventListener('input', (e) => {
+        if (e.isComposing) return;
+        if (e.target.id === 'logFilter') {
+          const term = e.target.value.trim().toLowerCase();
+          $('#logRows').innerHTML = logs(
+            rows.length,
+            rows.filter((r) =>
+              [r.id, r.result, byId(r.target).name, byId(r.target).code].join(' ').toLowerCase().includes(term)
+            )
+          );
+          labelTableCells($('#logRows'));
+        }
+        if (e.target.id === 'filter') {
+          query = e.target.value;
+          updateCatalog();
+        }
+        if (e.target.id === 'global') searchAll(e.target.value);
+        if (e.target.id === 'prompt') currentPrompt = e.target.value;
+        if (e.target.closest('.calc') && e.target.tagName === 'INPUT') {
+          workload[e.target.id] = e.target.value;
+          calc();
+        }
+      });
+      document.addEventListener('change', (e) => {
+        if (e.target.id === 'target') {
+          location.hash = route + '/' + e.target.value;
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          if (!dialog.open) actions.search();
+        }
+        if (e.key === 'Escape' && $('#links').classList.contains('open')) {
+          $('#links').classList.remove('open');
+          $('#menu').setAttribute('aria-expanded', 'false');
+          $('#menu').focus();
+        }
+      });
+      window.addEventListener('hashchange', () => {
+        if (dialog.open) dialog.close();
+        render();
+        $('main').focus({ preventScroll: true });
+        window.scrollTo(0, 0);
+      });
+      render();
+    </script>
+  </body>
+</html>

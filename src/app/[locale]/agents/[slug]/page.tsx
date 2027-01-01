@@ -1,4 +1,10 @@
 import { ActivationLink, PublisherTrial } from "@/components/dashboard/activation-link";
+import { publicAgent } from "@/lib/gateway/catalog";
+import { playgroundEnabled } from "@/lib/gateway/registry";
+import { TargetActions } from "@/components/gateway/contract";
+import { Examples } from "@/components/gateway/examples";
+import { CopyButton } from "@/components/gateway/copy";
+import { Rate } from "@/components/gateway/common";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { unstable_cache } from "next/cache";
 import { Link } from "@/i18n/navigation";
@@ -201,6 +207,9 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ lo
   if (!agent) notFound();
 
   const isProject = agent.kind === "PROJECT";
+  const g=await getTranslations("Gateway");
+  const item=!isProject&&agent.endpointUrl&&agent.protocols.includes("A2A")&&agent.healthStatus!=="down"
+    ?publicAgent(agent):null;
   const publisherName = isProject
     ? agent.repoOwner || t("publisherOpenSource")
     : agent.publisher.username || agent.publisher.name || t("publisherUnknown");
@@ -229,7 +238,7 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ lo
     operatingSystem: "Any",
     ...(agent.githubUrl ? { codeRepository: agent.githubUrl } : {}),
     ...(agent.homepage ? { sameAs: [agent.homepage] } : {}),
-    ...(agent.pricingModel === "FREE"
+    ...(agent.pricingModel === "FREE" && agent.paymentMode!=="UPSTREAM_X402"
       ? { offers: { "@type": "Offer", price: "0", priceCurrency: "USD" } }
       : {}),
     ...(agent.ratingCount > 0
@@ -337,7 +346,7 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ lo
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-8">
+        <div className="min-w-0 lg:col-span-2 space-y-8">
           {/* Call examples. First thing in the main column: the page exists so a
               developer can decide whether to call this agent, and this is the answer. */}
           {!isProject && (
@@ -352,8 +361,18 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ lo
                   ),
                 })}
               </p>
-              <div className="mb-3"><ActivationLink source="agent" /></div>
-              <CodeTabs samples={gatewaySamples(agent.slug)} ariaLabel={t("callExamplesLabel")} />
+              {item?<div className="gw">
+                <div className="facts">
+                  <div className="line copyable"><span>API ID</span><code dir="ltr">{item.id}</code><CopyButton value={item.id}/></div>
+                  <div className="line"><span>{g("pricing")}</span><b><Rate item={item}/>{item.price.unit==="call"&&" · "+g("perCall")}</b></div>
+                </div>
+                <TargetActions item={item} play={playgroundEnabled()}/>
+                <Examples item={item}/>
+                <small>{g("revision")} · {item.revision}</small>
+              </div>:<>
+                <div className="mb-3"><ActivationLink source="agent" /></div>
+                <CodeTabs samples={gatewaySamples(agent.slug)} ariaLabel={t("callExamplesLabel")} />
+              </>}
             </section>
           )}
 
@@ -486,7 +505,7 @@ export default async function AgentDetailPage({ params }: { params: Promise<{ lo
                 </div>
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="text-gray-500">{t("pricing")}</dt>
-                  <dd className="text-gray-900 font-medium text-end">{priceLabel(agent.pricingModel, agent.unitPriceUsd, tComp)}</dd>
+                  <dd className="text-gray-900 font-medium text-end">{agent.paymentMode==="UPSTREAM_X402"?g("upstream"):priceLabel(agent.pricingModel, agent.unitPriceUsd, tComp)}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-3">
                   <dt className="text-gray-500">{t("health")}</dt>

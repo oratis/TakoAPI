@@ -88,7 +88,9 @@ export function Analytics() {
 function gtag(){dataLayer.push(arguments);}
 gtag('js', new Date());
 gtag('consent', 'default', {ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied', analytics_storage:'granted'});
-gtag('config', '${GA_ID}', {anonymize_ip: true});`}
+// Keep return URLs, log filters, request IDs and payment references out of GA.
+gtag('set', {page_location:location.origin + location.pathname, page_referrer:''});
+gtag('config', '${GA_ID}', {anonymize_ip:true, allow_google_signals:false});`}
         </Script>
       </>
     );

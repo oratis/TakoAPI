@@ -15,6 +15,10 @@
     "check:skill-assets": "node scripts/build-skill-assets.mjs --check",
     "build:skill-assets": "node scripts/build-skill-assets.mjs",
     "check:installer": "node scripts/check-installer.mjs",
+    "check:router": "tsx scripts/check-model-router.ts",
+    "check:relay": "tsx scripts/check-model-call.ts",
+    "check:gateway": "node docs/ai-gateway/verify.mjs",
+    "check:gateway-ui": "node scripts/check-gateway-ui.mjs",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts"
   },

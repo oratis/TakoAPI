@@ -1,7 +1,8 @@
 "use client";
 
 import { PublisherTrial } from "@/components/dashboard/activation-link";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { draftSizeLimit, emptySkillDraft, parseSkillDraft, serializeSkillDraft } from "@/lib/skill-draft";
 import { useSession } from "next-auth/react";
 import { useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -67,17 +68,11 @@ export default function SubmitPage() {
   const t = useTranslations("Submit");
   const router = useRouter();
   const [urlType, setUrlType] = useState<"github" | "clawskills">("github");
-  const [form, setForm] = useState({
-    name: "",
-    brief: "",
-    description: "",
-    whatItDoes: "",
-    exampleWorkflow: "",
-    requirements: "",
-    githubUrl: "",
-    clawSkillsUrl: "",
-    categoryId: "",
-  });
+  const [form, setForm] = useState(emptySkillDraft);
+  const [restoring, setRestoring] = useState(false);
+  const [draftError, setDraftError] = useState(false);
+  const draftFile = useRef<HTMLInputElement>(null);
+  const hasContent = Object.values(form).some(Boolean);
   const [submitting, setSubmitting] = useState(false);
   const [autoFilling, setAutoFilling] = useState(false);
   const [autoFillDone, setAutoFillDone] = useState(false);
@@ -100,6 +95,40 @@ export default function SubmitPage() {
   const clearErrors = () => {
     setError("");
     setFieldErrors({});
+  };
+
+  const loadDraft = async (file?: File) => {
+    if (!file || !categories || restoring || hasContent || autoFilling || submitting) return;
+    setRestoring(true);
+    setDraftError(false);
+    try {
+      if (file.size > draftSizeLimit) throw new Error("Large draft");
+      const draft = parseSkillDraft(await file.text(), categories);
+      clearErrors();
+      setAutoFillDone(false);
+      setUrlType(draft.source);
+      setForm(draft.form);
+      const { whatItDoes, exampleWorkflow, requirements } = draft.form;
+      setShowAdvanced(!!(whatItDoes || exampleWorkflow || requirements));
+    } catch {
+      setDraftError(true);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const saveDraft = () => {
+    setDraftError(false);
+    try {
+      const text = serializeSkillDraft(form, urlType, categories ?? []);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      link.download = "tako-skill-draft.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch {
+      setDraftError(true);
+    }
   };
 
   const showFailure = (failure: ApiFailure) => {
@@ -263,7 +292,30 @@ export default function SubmitPage() {
       <h1 className="text-2xl font-bold mb-1">{t("title")}</h1>
       <p className="text-sm text-gray-500 mb-8">{t("subtitle")}</p>
 
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <div className="mb-6 rounded-xl bg-gray-50 p-4 text-sm">
+        <div className="flex flex-wrap gap-x-5 gap-y-2 text-violet-700 font-medium">
+          <input
+            ref={draftFile}
+            hidden
+            type="file"
+            accept=".json,application/json"
+            onChange={(e) => {
+              void loadDraft(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <button type="button" className="disabled:text-gray-500 hover:enabled:underline"
+            disabled={hasContent || restoring || !categories || submitting || autoFilling}
+            onClick={() => draftFile.current?.click()}>{t("importDraft")}</button>
+          <button type="button" className="disabled:text-gray-500 hover:enabled:underline"
+            disabled={!hasContent || restoring || submitting || autoFilling}
+            onClick={saveDraft}>{t("exportDraft")}</button>
+        </div>
+        <p className="text-xs text-gray-600 mt-2">{t("draftHint")}</p>
+        {draftError && <p role="alert" className="mt-2 text-red-700">{t("badDraft")}</p>}
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-5" inert={restoring}>
         {/* URL Type Toggle + Auto-fill */}
         <div>
           <label htmlFor="sourceUrl" className="block text-sm font-medium text-gray-700 mb-2">

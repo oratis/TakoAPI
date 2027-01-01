@@ -8,7 +8,9 @@ import { JsonLd } from "@/components/JsonLd";
 import CodeTabs from "@/components/ui/CodeTabs";
 import { absoluteUrl, localizedAlternates, localizedUrl, SITE_NAME, SITE_URL } from "@/lib/seo";
 import { localeOg } from "@/lib/locales";
-import { gatewaySamples } from "@/lib/samples";
+import { Quickstart,ModelReference } from "@/components/gateway/quickstart";
+import { inventoryForViewer } from "@/lib/gateway/site";
+import { playgroundEnabled } from "@/lib/gateway/registry";
 import {
   AUTH_HEADER_SAMPLE,
   DISCOVERY_ENDPOINTS,
@@ -27,14 +29,9 @@ import {
 } from "@/lib/docs-content";
 import PayPerCall from "./PayPerCall";
 
-// Single-page API reference. Deliberately one static server-rendered document
-// rather than a per-endpoint route tree: the whole surface is seven sections, and
-// one page is both the fastest thing to read and the easiest thing for a search
-// engine (or a model fetching the URL) to take in whole.
-//
-// No data is loaded here, so the page prerenders per locale and is served from
-// the CDN. The literal request/response bodies live in lib/docs-content, which is
-// where the correspondence with the actual routes is maintained.
+// Keep the seven legacy anchors. Only the selector and model reference
+// depend on current availability, including the signed-in pilot audience.
+export const dynamic="force-dynamic";
 
 const SECTION_ICONS: Record<DocsSectionId, LucideIcon> = {
   quickstart: Terminal,
@@ -288,6 +285,9 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
   setRequestLocale(locale);
   const t = await getTranslations("Docs");
 
+  const g=await getTranslations("Gateway");
+  const inventory=await inventoryForViewer();
+  const models=inventory.targets.some(item=>item.kind==="model");
   const labels: EndpointLabels = {
     params: t("labelQueryParams"),
     request: t("labelRequest"),
@@ -373,7 +373,7 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
               ),
             })}
           </h1>
-          <p className="mt-4 max-w-2xl text-lg text-gray-600">{t("heroSubtitle")}</p>
+          <p className="mt-4 max-w-2xl text-lg text-gray-600">{models?g("subtitleModels"):t("heroSubtitle")}</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <ActivationLink
               source="docs"
@@ -417,7 +417,7 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
           <div className="min-w-0 divide-y divide-gray-100">
             {/* 1 — Quickstart */}
             <Section id="quickstart" title={t("quickstartTitle")} icon={SECTION_ICONS.quickstart}>
-              <p className="text-gray-600">{t("quickstartIntro")}</p>
+              <p className="text-gray-600">{models?g("modelHelp"):t("quickstartIntro")}</p>
 
               <ol className="list-decimal space-y-5 ps-5 marker:font-semibold marker:text-gray-500">
                 <li>
@@ -434,15 +434,8 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
                   <CodeBlock code={EXPORT_KEY_SAMPLE} />
                 </li>
                 <li>
-                  <h3 className="text-sm font-semibold text-gray-900">{t("quickstartStep3Title")}</h3>
-                  <p className="mt-1 mb-2 text-sm text-gray-600">
-                    {t.rich("quickstartStep3", { ...richTags, link: (chunks) => <DocLink href="/agents">{chunks}</DocLink> })}
-                  </p>
-                  <CodeTabs
-                    samples={gatewaySamples("agentsearch")}
-                    ariaLabel={t("quickstartSamplesLabel")}
-                  />
-                  <div className="mt-3"><ActivationLink source="docs" /></div>
+                  <h3 className="mb-3 text-sm font-semibold text-gray-900">{g("choose")}</h3>
+                  <Quickstart {...inventory} play={playgroundEnabled()}/>
                 </li>
               </ol>
             </Section>
@@ -487,6 +480,8 @@ export default async function DocsPage({ params }: { params: Promise<{ locale: s
 
             {/* 4 — Gateway */}
             <Section id="gateway" title={t("gatewayTitle")} icon={SECTION_ICONS.gateway}>
+              {models&&<ModelReference/>}
+              <h3 className="font-semibold">{g("agent")} · A2A / OpenAI / MCP</h3>
               <p className="text-gray-600">{t("gatewayIntro")}</p>
               <div className="space-y-5">
                 {gateway.map((e) => (

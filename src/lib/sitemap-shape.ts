@@ -5,6 +5,7 @@ import { localizedUrl, SITE_URL } from "@/lib/seo";
 import { routing } from "@/i18n/routing";
 import { SCENARIOS } from "@/lib/scenarios";
 import { getAllPosts } from "@/lib/blog";
+import { availableModels,playgroundEnabled } from "@/lib/gateway/registry";
 
 // Shared logic for the split sitemap. We hand-roll the XML (instead of Next's
 // app/sitemap.ts metadata convention) because that convention reserves
@@ -122,6 +123,10 @@ function pageEntries(): Entry[] {
   const now = new Date();
   const staticRoutes: Entry[] = [
     { path: "", lastModified: now, changeFrequency: "daily", priority: 1 },
+    { path: "/catalog", lastModified: now, changeFrequency: "daily", priority: 0.95 },
+    { path: "/pricing", lastModified: now, changeFrequency: "daily", priority: 0.9 },
+    { path: "/community", lastModified: now, changeFrequency: "daily", priority: 0.8 },
+    { path: "/openclaw", lastModified: now, changeFrequency: "daily", priority: 0.6 },
     { path: "/agents", lastModified: now, changeFrequency: "daily", priority: 0.9 },
     // The API docs are a primary developer landing page — the page most of our
     // non-brand search intent ("agent api", "one api for agents") lands on.
@@ -189,7 +194,16 @@ async function skillRows(skip: number): Promise<SlugRow[]> {
 
 // Entries for child sitemap `n` (0-based). Out-of-range ids yield [].
 export async function entriesFor(n: number): Promise<Entry[]> {
-  if (n === 0) return pageEntries();
+  if (n === 0) {
+    const entries=pageEntries();
+    if(playgroundEnabled())entries.push({path:"/playground",lastModified:new Date(),changeFrequency:"weekly",priority:0.8});
+    // This lookup is strictly anonymous. Pilot inventory has no sitemap.
+    const models=await availableModels().catch(()=>[]);
+    for(const {model} of models)entries.push({
+      path:"/models/"+model.slug,lastModified:model.updatedAt,changeFrequency:"daily",priority:0.8
+    });
+    return entries;
+  }
 
   const { agentChunks, skillChunks } = await chunkPlan();
   const chunkIndex = n - 1; // 0-based among entity chunks

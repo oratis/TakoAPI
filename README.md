@@ -2,9 +2,9 @@
 
 # 🐙 TakoAPI
 
-### One API to access all agents
+### One API for models and agents
 
-An open **directory + unified gateway** for AI agents — think OpenRouter, but for agents — plus thousands of OpenClaw skills for your coding agent.
+An **AI gateway** for text models and hosted agents, with a community directory of open-source projects and OpenClaw skills.
 
 [![Live](https://img.shields.io/badge/live-takoapi.com-7c3aed)](https://takoapi.com)
 [![GitHub stars](https://img.shields.io/github/stars/oratis/TakoAPI?style=flat&color=7c3aed)](https://github.com/oratis/TakoAPI/stargazers)
@@ -15,7 +15,7 @@ An open **directory + unified gateway** for AI agents — think OpenRouter, but 
 
 **[Live site](https://takoapi.com)** · **[Install](https://takoapi.com/install)** · **[Browse agents](https://takoapi.com/agents)** · **[Skills](https://takoapi.com/skills)** · **[Blog](https://takoapi.com/blog)**
 
-[![TakoAPI — One API to access all agents](https://takoapi.com/opengraph-image)](https://takoapi.com)
+[![TakoAPI AI Gateway](https://takoapi.com/opengraph-image)](https://takoapi.com)
 
 </div>
 
@@ -27,17 +27,13 @@ An open **directory + unified gateway** for AI agents — think OpenRouter, but 
 >   https://takoapi.com/api/registry                    # 2. discover agents (Markdown for LLMs)
 > ```
 
-<!-- TODO(demo): record a short product GIF (search → invoke → stream) and drop it here:
-     ![TakoAPI demo](docs/assets/demo.gif) -->
-
-Live at [takoapi.com](https://takoapi.com)
+[Gateway walkthrough](docs/ai-gateway/06-implementation.md#6-工程实拍) · [Local model response](docs/ai-gateway/implementation/1440-inference.webp) · [Usage and billing preview](docs/ai-gateway/implementation/1440-usage.webp)
 
 ## What is TakoAPI?
 
-TakoAPI is two things in one:
+Use a single TakoAPI key to call hosted agents and any text models enabled for your account. Find a target in `/catalog`, compare costs in `/pricing`, run a request in `/playground`, then inspect its usage and ledger entries in `/dashboard`. Model discovery and execution are opt-in for each deployment. See the [gateway design](docs/ai-gateway/README.md) and [rollout guide](docs/ai-gateway/06-implementation.md).
 
-1. **Agent directory + gateway** — discover hosted AI agents and open-source agent projects, then invoke the hosted ones through a single unified API: A2A passthrough, SSE streaming, and an OpenAI-compatible shim. Agents are described by open [A2A](https://a2aproject.github.io/A2A/) AgentCards, and every call is metered per API key.
-2. **OpenClaw skills marketplace** — browse, search, and install thousands of community skills for coding agents (Claude Code, Cursor, Windsurf, Codex, and more) from the web or programmatically.
+The community section keeps hosted [A2A](https://a2aproject.github.io/A2A/) agents, self-hosted projects, scenarios and installable OpenClaw skills accessible from their original links.
 
 ## Install into your coding agent (one command)
 
@@ -107,13 +103,15 @@ Full walkthrough and copy-paste commands: <https://takoapi.com/install>.
 
 ### Setup
 
+These steps use a fresh development database. For an existing installation, follow the [two-stage upgrade](docs/ai-gateway/06-implementation.md#2-本地启动与数据库升级) before enabling model traffic.
+
 ```bash
 # Clone the repo
 git clone https://github.com/oratis/TakoAPI.git
 cd TakoAPI
 
 # Install dependencies
-npm install
+npm ci
 
 # Start PostgreSQL
 docker compose up -d db
@@ -122,11 +120,13 @@ docker compose up -d db
 cat > .env <<'EOF'
 DATABASE_URL=postgresql://takoapi:takoapi_dev@localhost:5432/takoapi
 NEXTAUTH_URL=http://localhost:3000
+NEXT_PUBLIC_SITE_URL=http://localhost:3000
 NEXTAUTH_SECRET=dev-secret-change-me
 EOF
 
-# Push the schema and seed data
+# Install the schema and its SQL-only single-target constraint once on a new DB
 npx prisma db push
+npx prisma db execute --schema prisma/schema.prisma --file prisma/migrations/021_gateway_targets/migration.sql
 npx tsx prisma/seed.ts
 
 # Start the dev server
@@ -144,11 +144,17 @@ npm run typecheck        # tsc --noEmit
 npm run lint
 npm test                 # vitest
 npm run check:i18n       # every locale matches messages/en.json, ICU is valid
+npm run check:gateway    # route inventory, design references and implementation screenshots
 npm run check:secrets    # no credential-shaped values in tracked files
 npm run check:skill-assets   # the generated skill copies match takoapi_skill/SKILL.md
 npm run check:installer      # pack and exercise the installer in a temporary home
 npm run build
 ```
+
+For an optional browser check, run `npm run check:gateway-ui` with Chrome installed.
+Set `CHROME_PATH` for a custom executable. To check the public UI of a running local
+build as well, use `TAKO_BASE=http://localhost:3000 npm run check:gateway-ui`.
+The browser uses an empty profile and makes no model calls.
 
 The skill body has one source of truth (`takoapi_skill/SKILL.md`) and five generated
 copies — the plugin, the three npx installer assets, and the heredoc inside
@@ -166,6 +172,9 @@ copies — the plugin, the three npx installer assets, and the heredoc inside
 | `TAKO_TRUSTED_PROXIES` | Which entry of `X-Forwarded-For`, counted from the right, is the client that per-IP rate limits apply to. `1` (default) for Cloud Run on its own, `2` behind a Google external Application Load Balancer (optional) |
 | `GITHUB_TOKEN` | Raises the GitHub API rate limit for the scraper scripts (optional) |
 | `GOOGLE_SITE_VERIFICATION` | Google Search Console verification token(s) for the `google-site-verification` meta tag; comma-separated for multiple (optional) |
+| `TAKO_MODELS` | `off` by default. Use `pilot` with `TAKO_MODEL_PILOT_USERS`, or `public` for approved models. |
+| `TAKO_MODEL_EXECUTION` / `TAKO_MODEL_PAID` | Set to `1` to enable execution and, separately, priced routes after migration and review. |
+| `TAKO_CUDDLER_ROUTES` | Server-side route allowlist. Bind provider secrets at runtime. See [provider setup](docs/ai-gateway/06-implementation.md). |
 
 ## API Reference
 
@@ -186,17 +195,19 @@ Only `HOSTED` agents are callable; `PROJECT` entries are open-source repositorie
 listed for discovery. Responses report the totals per kind, so a client can tell
 when it is holding a subset.
 
-### Gateway (hosted agents — requires an API key)
+### AI gateway
 
 ```
 POST /v1/agents/{slug}/message     # A2A passthrough; accepts {"text": …} or a full A2A message
 POST /v1/agents/{slug}/stream      # Same, relayed as Server-Sent Events
-POST /v1/chat/completions          # OpenAI-compatible; model = agent slug, stream supported
+GET  /v1/models                    # Enabled text models for the current gateway key
+POST /v1/chat/completions          # OpenAI-compatible text chat with a bare Agent slug or a model:vendor/id
 ```
 
 `Authorization: Bearer $TAKO_KEY`. Default allowance 120 requests / 60 s per key.
-Free agents cost nothing; priced agents debit prepaid credit, and a call that fails
-— or a stream that does not run to completion — is not charged.
+The existing Agent routes retain their pricing and x402 options. Native text models use prepaid credit and verified provider token counts. For a model request, copy the price revision and maximum charge from the selected example. Reuse the same `Idempotency-Key` on retries of that exact request. A repeated key returns HTTP 409 and the original request ID. Check the log before making a new submission.
+
+For operators, `npm run check:router` reads the authenticated OpenRouter catalog without running inference. The optional [relay check](docs/ai-gateway/06-implementation.md#在试点复测一条真实线路) sends one synthetic request to a published free model using a TakoAPI key and a pinned price revision. Choose `npm run check:relay -- --json` or `npm run check:relay -- --stream`.
 
 ### Skills (no auth)
 
@@ -224,15 +235,18 @@ Tools: `search_agents`, `get_agent`, `search_skills` (anonymous), and `invoke_ag
 src/
   app/
     [locale]/                # Every page, under a locale segment (en unprefixed, 14 more)
-      page.tsx               #   Home
+      page.tsx               #   Gateway home
+      catalog/, models/      #   Callable targets and model details
+      pricing/, playground/  #   Cost estimates and authorized trials
+      community/, openclaw/  #   Community resources and skill feed
       agents/                #   Agent marketplace + detail pages
       scenarios/             #   Use-case landing pages
       skills/, trending/     #   Coding-agent skills catalog + leaderboard
       blog/, install/, badge/
-      dashboard/             #   Developer console (API keys, usage, credits)
+      dashboard/             #   Overview, API keys, usage, requests, credits
       profile/, bookmarks/   #   My listings, saved agents
       submit-agent/, submit/ #   Publish an agent / a skill
-      admin/                 #   Moderation
+      admin/                 #   Moderation and model routing
       auth/                  #   Sign in / up / password reset
     api/                     # REST API routes (public catalog, user, admin, cron, billing)
     v1/                      # Gateway routes (A2A passthrough, SSE, OpenAI-compatible)

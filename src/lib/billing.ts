@@ -62,6 +62,11 @@ export function isBillableOutcome(outcome: {
 }
 
 export type MeterInput = {
+  requestId?: string;
+  source?: string;
+  collector?: string;
+  priceRef?: string;
+  quotedUsd?: string;
   apiKeyId?: string | null;
   userId?: string | null;
   agentId: string;
@@ -97,10 +102,10 @@ const CHARGE_TX = { maxWait: 10_000, timeout: 15_000 } as const;
  * expired and `releaseExpiredHolds` got there first, nothing is lowered twice, and the
  * charge still stands.
  */
-async function applyCharge(
+export async function applyCharge(
   tx: Prisma.TransactionClient,
   invocationId: string,
-  input: MeterInput
+  input: Pick<MeterInput, "holdId" | "userId" | "billedUsd">
 ): Promise<void> {
   if (input.holdId) {
     await tx.$executeRaw`
@@ -137,6 +142,12 @@ async function writeInvocation(input: MeterInput, x402?: X402Outcome): Promise<v
   await prisma.$transaction(async (tx) => {
     const inv = await tx.invocation.create({
       data: {
+        ...(input.requestId && { id: input.requestId }),
+        source: input.source,
+        collector: x402 ? "x402" : input.collector,
+        priceRef: input.priceRef,
+        quotedUsd: input.quotedUsd,
+        finishedAt: new Date(),
         apiKeyId: input.apiKeyId ?? null,
         userId: input.userId ?? null,
         agentId: input.agentId,
@@ -275,6 +286,12 @@ export async function startInvocation(input: MeterInput): Promise<string | null>
     const inv = await prisma.$transaction(async (tx) => {
       const created = await tx.invocation.create({
         data: {
+          ...(input.requestId && { id: input.requestId }),
+          streaming: true,
+          source: input.source,
+          priceRef: input.priceRef,
+          quotedUsd: input.quotedUsd,
+          collector: input.collector,
           apiKeyId: input.apiKeyId ?? null,
           userId: input.userId ?? null,
           agentId: input.agentId,
@@ -327,6 +344,7 @@ export async function settleInvocation(
       await tx.invocation.update({
         where: { id: invocationId },
         data: {
+          finishedAt: new Date(),
           status: input.status,
           latencyMs: input.latencyMs ?? null,
           taskState: input.taskState ?? null,
@@ -452,10 +470,11 @@ async function tryHold(
   userId: string,
   usd: number,
   floorUsd: number,
-  ttlMs: number
+  ttlMs: number,
+  db: Pick<Prisma.TransactionClient, "$queryRaw"> = prisma
 ): Promise<string | null> {
   const amount = new Prisma.Decimal(usd);
-  const rows = await prisma.$queryRaw<{ id: string }[]>`
+  const rows = await db.$queryRaw<{ id: string }[]>`
     WITH reserved AS (
       UPDATE "CreditBalance" SET "heldUsd" = "heldUsd" + ${amount}::numeric
       WHERE "userId" = ${userId}
@@ -470,14 +489,26 @@ async function tryHold(
 }
 
 /** Give back credit held by calls whose instance died before settling. */
-async function releaseExpiredHolds(userId: string): Promise<void> {
-  await prisma.$executeRaw`
+async function releaseExpiredHolds(userId: string, db: Pick<Prisma.TransactionClient, "$executeRaw"> = prisma): Promise<void> {
+  await db.$executeRaw`
     WITH expired AS (
       DELETE FROM "CreditHold" WHERE "userId" = ${userId} AND "expiresAt" <= now()
       RETURNING "amountUsd"
     )
     UPDATE "CreditBalance" SET "heldUsd" = "heldUsd" - (SELECT SUM("amountUsd") FROM expired)
     WHERE "userId" = ${userId} AND EXISTS (SELECT 1 FROM expired)`;
+}
+
+// Claim the idempotency key, reserve and open a model attempt in one
+// transaction. A database failure must not be mistaken for a zero balance.
+export async function reserveModelCredit(tx: Prisma.TransactionClient, userId: string, usd: number, ttlMs: number) {
+  if (!Number.isFinite(usd) || usd < 0) throw new RangeError("Invalid reservation");
+  if (usd === 0) return {ok: true, holdId: null};
+  const floor = creditFloorUsd();
+  await releaseExpiredHolds(userId, tx);
+  if (-usd >= floor) await tx.creditBalance.createMany({ data: { userId }, skipDuplicates: true });
+  const holdId = await tryHold(userId, usd, floor, ttlMs + HOLD_GRACE_MS, tx);
+  return {ok: !!holdId, holdId};
 }
 
 /**

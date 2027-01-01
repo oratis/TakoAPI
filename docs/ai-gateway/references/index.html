@@ -1,0 +1,730 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>界面参考 · TakoAPI AI Gateway</title>
+    <style>
+      :root {
+        --ink: #17161f;
+        --violet: #6136d5;
+        --line: #e0e1e8;
+        --sub: #606271;
+        --gutter: clamp(18px, 5vw, 88px);
+        font:
+          15px/1.55 Inter,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        color: var(--ink);
+        background: #fbfbfd;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      a {
+        color: var(--violet);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        border: 0;
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 3px solid #8156fd;
+        outline-offset: 3px;
+      }
+      .wrap {
+        max-width: 1536px;
+        margin: auto;
+        padding: 0 var(--gutter);
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid var(--line);
+        padding: 28px 0 24px;
+      }
+      .eyebrow,
+      .inline,
+      .pager,
+      dialog header,
+      dialog footer {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .eyebrow,
+      code,
+      time {
+        font:
+          12px/1.6 ui-monospace,
+          Consolas,
+          monospace;
+        letter-spacing: 0.035em;
+      }
+      .eyebrow strong {
+        color: var(--violet);
+        font-weight: 600;
+        letter-spacing: 0.095em;
+      }
+      .eyebrow strong:before {
+        content: '';
+        display: inline-block;
+        height: 9px;
+        width: 9px;
+        border-radius: 100%;
+        margin-right: 9px;
+        background: var(--violet);
+        box-shadow: 0 0 0 4px #eee8ff;
+      }
+      time {
+        color: var(--sub);
+      }
+      h1 {
+        font-size: clamp(28px, 3vw, 43px);
+        letter-spacing: -0.045em;
+        margin: 20px 0 8px;
+      }
+      h1 span {
+        color: var(--violet);
+      }
+      p {
+        font-size: 14px;
+        color: var(--sub);
+        max-width: 780px;
+      }
+      label {
+        display: block;
+        min-width: 0;
+        flex: 1;
+        max-width: 410px;
+      }
+      input {
+        padding: 12px 17px;
+        background: #f8f8fc;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        width: 100%;
+        min-width: 0;
+        font-size: 15px;
+        outline-offset: 1px;
+      }
+      nav {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+        padding: 22px 0;
+      }
+      nav button,
+      .btn {
+        font-size: 13px;
+        line-height: 20px;
+        padding: 8px 13px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: white;
+        white-space: nowrap;
+      }
+      nav button span {
+        margin-left: 6px;
+        font-size: 12px;
+        opacity: 0.78;
+        font-variant-numeric: tabular-nums;
+      }
+      button:hover:not(:disabled),
+      .btn:hover {
+        border-color: #bcb1e4;
+        color: var(--violet);
+      }
+      nav button[aria-pressed='true'],
+      nav button[aria-pressed='true']:hover {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: white;
+      }
+      button:disabled {
+        color: #8b8d99;
+        cursor: default;
+        opacity: 0.62;
+      }
+      .pager {
+        font-size: 14px;
+        color: var(--sub);
+        margin-bottom: 18px;
+        gap: 10px;
+      }
+      .pager:last-of-type {
+        margin: 25px 0 50px;
+      }
+      .pager div,
+      .controls {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .pager button {
+        padding: 6px 11px;
+      }
+      #results {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+      .card {
+        border: 1px solid var(--line);
+        background: white;
+        border-radius: 14px;
+        overflow: hidden;
+        text-align: left;
+        display: block;
+        min-width: 0;
+        box-shadow: 0 3px 12px #17172704;
+      }
+      .card:hover {
+        box-shadow: 0 5px 20px #4117a312;
+      }
+      .preview {
+        position: relative;
+        display: block;
+        overflow: hidden;
+        aspect-ratio: 1.5;
+        background: #f2f3f8;
+        border-bottom: 1px solid var(--line);
+      }
+      .preview img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        object-position: top;
+      }
+      .preview.mobile img {
+        object-fit: contain;
+      }
+      .mosaic img {
+        width: 400%;
+        height: auto;
+        max-width: none;
+        position: absolute;
+        object-fit: fill;
+      }
+      .cap {
+        display: block;
+        padding: 14px 17px 16px;
+      }
+      .cap code {
+        display: block;
+        color: var(--violet);
+        font-size: 11px;
+        font-weight: 600;
+        margin-bottom: 4px;
+        text-transform: uppercase;
+      }
+      .cap strong,
+      .cap small,
+      dialog h2 {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .cap strong {
+        font-size: 16px;
+        letter-spacing: -0.02em;
+      }
+      .cap small {
+        font:
+          12px/1.6 ui-monospace,
+          monospace;
+        margin-top: 5px;
+        color: var(--sub);
+      }
+      .zero {
+        padding: 65px 12px;
+        text-align: center;
+        grid-column: 1/-1;
+      }
+      .zero .btn {
+        margin-top: 16px;
+      }
+      dialog {
+        border: 0;
+        border-radius: 16px;
+        padding: 0;
+        width: min(96vw, 1650px);
+        max-width: 96vw;
+        max-height: 96dvh;
+        box-shadow: 0 20px 60px #0002;
+        color: inherit;
+        overflow: hidden;
+      }
+      dialog[open] {
+        display: flex;
+        flex-direction: column;
+      }
+      dialog::backdrop {
+        background: #10111ed9;
+      }
+      dialog header,
+      dialog footer {
+        flex-shrink: 0;
+        padding: 14px 20px;
+        gap: 14px;
+      }
+      dialog header > div:first-child {
+        flex: 1;
+        min-width: 0;
+      }
+      dialog h2 {
+        font-size: 18px;
+        letter-spacing: -0.02em;
+      }
+      dialog code {
+        color: var(--sub);
+        font-size: 11px;
+      }
+      dialog footer {
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+      }
+      dialog footer span {
+        flex: 1;
+        color: var(--sub);
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      #stage {
+        display: block;
+        overflow: auto;
+        background: #ecedf3;
+        min-height: 50px;
+        overscroll-behavior: contain;
+      }
+      #stage .preview {
+        border: 0;
+        margin: 0 auto;
+        background: white;
+      }
+      #stage .preview:not(.mosaic) img {
+        height: auto;
+        object-fit: contain;
+      }
+      @media (min-width: 1550px) {
+        #results {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 1080px) {
+        #results {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .inline {
+          align-items: start;
+          flex-direction: column;
+        }
+        .inline label {
+          max-width: 100%;
+          width: 100%;
+        }
+      }
+      @media (max-width: 650px) {
+        header {
+          padding: 20px 0 17px;
+        }
+        .eyebrow {
+          gap: 6px;
+        }
+        nav {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          padding: 18px 3px;
+        }
+        nav button {
+          min-height: 42px;
+        }
+        #results {
+          grid-template-columns: minmax(0, 1fr);
+          gap: 16px;
+        }
+        .pager {
+          font-size: 13px;
+        }
+        .card .cap {
+          padding: 11px 14px;
+        }
+        .btn {
+          padding: 8px 10px;
+        }
+        dialog header,
+        dialog footer {
+          padding: 12px;
+          gap: 9px;
+        }
+        dialog header > div:first-child {
+          flex-basis: 100%;
+        }
+        dialog .controls {
+          gap: 5px;
+        }
+        dialog .btn {
+          padding: 7px 10px;
+        }
+        dialog footer span {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="eyebrow">
+          <strong>TAKOAPI　/　DESIGN REFERENCES</strong>
+          <span><time datetime="2026-12-29">2026.12.29</time>–<time datetime="2026-12-30">30 · UTC</time></span>
+        </div>
+        <h1>AI Gateway <span>界面参考</span></h1>
+        <div class="inline">
+          <p id="description">选择一张截图查看大图。左右方向键翻页，Esc 退出。账号信息已遮挡。</p>
+          <label
+            ><input
+              id="search"
+              aria-label="搜索参考"
+              type="search"
+              autocomplete="off"
+              placeholder="搜索编号、页面、路径或关键词"
+          /></label>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <nav id="groups" aria-label="参考分类"></nav>
+      <div id="above" class="pager" aria-live="polite"></div>
+      <div id="results"></div>
+      <div id="below" class="pager"></div>
+      <noscript>本地图册需要 JavaScript。可直接通过同目录 README.md 查阅重点界面。</noscript>
+    </main>
+    <dialog aria-labelledby="title">
+      <header>
+        <div>
+          <code id="meta"></code>
+          <h2 id="title"></h2>
+        </div>
+        <div class="controls">
+          <button class="btn" id="prev">← 上一张</button><button class="btn" id="next">下一张 →</button>
+          <button class="btn" id="zoom">原始尺寸</button><button class="btn" id="close">关闭</button>
+        </div>
+      </header>
+      <div id="stage" tabindex="0" aria-label="截图，可滚动查看"></div>
+      <footer>
+        <span id="path"></span><a id="original" target="_blank" rel="noopener noreferrer">单独看图 ↗</a
+        ><a id="source" target="_blank" rel="noopener noreferrer">来源页面 ↗</a>
+      </footer>
+    </dialog>
+    <script src="screens.js"></script>
+    <script>
+      'use strict';
+      const $ = (s) => document.querySelector(s);
+      const entries = window.TAKO_REFS;
+      const lookup = new Map(entries.map((i) => [i.id, i]));
+      const featured = [
+        'p001',
+        'full-p001',
+        'n007',
+        's001',
+        'p002',
+        's014',
+        'p003',
+        'a025',
+        's048',
+        'p005',
+        'p009',
+        'p008',
+        's033',
+        'd001',
+        's039',
+        's041',
+        'a125',
+        's054',
+        'n001',
+        'c10',
+        'c01',
+        'c02',
+        'c03',
+        'c04',
+        'c05',
+        'c06',
+        'c08',
+        'c17',
+        'c20',
+        'c22',
+        'c23',
+        'c31',
+        'c33',
+        'c35',
+        'p039',
+        'p010',
+        'mobile-p001',
+        's043',
+        'mobile-p002',
+        'mobile-p005',
+        't001',
+        't002',
+        't019',
+        't020',
+        't004',
+        't007',
+        't025',
+      ]
+        .map((id) => lookup.get(id))
+        .filter(Boolean);
+      const groups = {
+        featured: '重点界面',
+        all: '全部',
+        pages: '主站',
+        apis: 'API 与接入',
+        docs: '文档',
+        blog: '博客',
+        extras: '语言与登录等',
+        linked: '其他站内链接',
+        ideas: '提示词详情',
+        states: '交互状态',
+        full: '桌面长图',
+        mobile: '移动首屏',
+        mfull: '移动长图',
+        console: '控制台',
+        loading: '加载态',
+        current: 'TakoAPI 现状',
+      };
+      const pools = { featured, all: entries };
+      for (const key of Object.keys(groups))
+        if (!pools[key])
+          pools[key] = entries.filter((r) => r.group === key).sort((a, b) => a.id.localeCompare(b.id));
+      const dialog = $('dialog'),
+        perPage = 24;
+      let group = 'featured',
+        page = 0,
+        selected = -1,
+        results = [],
+        zoom = false;
+      const mosaic = entries.some((i) => i.cell !== undefined);
+      $('#description').textContent =
+        `共 ${entries.length.toLocaleString('zh-CN')} 个画面，含 ${pools.current.length} 个 TakoAPI 现状对照。控制台已遮挡账号数据。${mosaic ? '普通内容页以分图存储。' : '此包提供独立截图文件。'}点击放大，方向键切换，Esc 退出。`;
+      const el = (tag, cls, text) => {
+        const n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined) n.textContent = text;
+        return n;
+      };
+      function button(title, action, disabled = false) {
+        const b = el('button', 'btn', title);
+        b.disabled = disabled;
+        b.onclick = action;
+        return b;
+      }
+      function preview(r, large = false) {
+        const grid = r.cell !== undefined;
+        const box = el('span', 'preview' + (grid ? ' mosaic' : '') + (r.w <= 500 ? ' mobile' : ''));
+        const img = el('img');
+        img.loading = large ? 'eager' : 'lazy';
+        img.decoding = 'async';
+        img.alt = large ? r.name : '';
+        if (grid) {
+          img.style.left = -(r.cell % 4) * 100 + '%';
+          img.style.top = -Math.floor(r.cell / 4) * 100 + '%';
+        }
+        if (large) {
+          box.style.aspectRatio = r.w + ' / ' + r.h;
+          box.style.width = zoom ? r.w + 'px' : 'min(100%, ' + r.w + 'px)';
+        }
+        img.src = r.file;
+        box.append(img);
+        return box;
+      }
+      function hint(r) {
+        if (!r.url) return r.group === 'loading' ? 'BeatAPI · 仅加载骨架' : 'BeatAPI · 已遮挡账户数据';
+        return decodeURI(new URL(r.url).pathname) + new URL(r.url).search;
+      }
+      function selectGroup(k) {
+        group = k;
+        page = 0;
+        if (k === 'featured') $('#search').value = '';
+        draw();
+        $('#groups')
+          .querySelector('[aria-pressed=true]')
+          ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      for (const [key, title] of Object.entries(groups)) {
+        const btn = button(title, () => selectGroup(key));
+        btn.dataset.group = key;
+        btn.append(el('span', '', pools[key].length));
+        $('#groups').append(btn);
+      }
+      function paginate(box) {
+        const pages = Math.max(1, Math.ceil(results.length / perPage));
+        const from = results.length ? page * perPage + 1 : 0,
+          to = Math.min((page + 1) * perPage, results.length);
+        const msg = el('span', '', `${groups[group]}　${from}–${to} / ${results.length}`);
+        const buttons = el('div');
+        function change(n) {
+          page = n;
+          draw();
+          $('#groups').scrollIntoView({ block: 'start' });
+        }
+        buttons.append(
+          button('上一页', () => change(page - 1), page === 0),
+          el('code', '', `${page + 1} / ${pages}`),
+          button('下一页', () => change(page + 1), page >= pages - 1)
+        );
+        box.replaceChildren(msg, buttons);
+      }
+      function draw() {
+        const query = $('#search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        for (const b of $('#groups').children)
+          b.setAttribute('aria-pressed', String(b.dataset.group === group));
+        results = query.length
+          ? pools[group].filter((r) =>
+              query.every((q) => [r.id, r.name, r.url, groups[r.group]].join(' ').toLowerCase().includes(q))
+            )
+          : pools[group];
+        paginate($('#above'));
+        paginate($('#below'));
+        const grid = $('#results');
+        grid.replaceChildren();
+        results.slice(page * perPage, (page + 1) * perPage).forEach((r, i) => {
+          const card = el('button', 'card');
+          card.dataset.id = r.id;
+          card.onclick = () => show(page * perPage + i);
+          const cap = el('span', 'cap');
+          cap.append(
+            el('code', '', r.id + '　/　' + groups[r.group]),
+            el('strong', '', r.name),
+            el('small', '', hint(r))
+          );
+          card.append(preview(r), cap);
+          grid.append(card);
+        });
+        if (!results.length) {
+          const zero = el('div', 'zero', '这个分类里没有匹配的画面。');
+          zero.append(
+            el('br'),
+            button('清除条件，查看全部', () => {
+              $('#search').value = '';
+              selectGroup('all');
+            })
+          );
+          grid.append(zero);
+        }
+      }
+      function updateImage() {
+        const r = results[selected];
+        if (!r) return;
+        $('#stage').replaceChildren(preview(r, true));
+        $('#stage').scrollTo(0, 0);
+        $('#zoom').textContent = zoom ? '适合宽度' : '原始尺寸';
+      }
+      function show(index) {
+        const r = results[index];
+        if (!r) return;
+        selected = index;
+        zoom = false;
+        $('#title').textContent = r.name;
+        $('#meta').textContent =
+          `${r.id.toUpperCase()}　/　${groups[r.group]}　·　${r.w} × ${r.h}${r.cell === undefined ? '' : '　·　分图'}　　${index + 1} / ${results.length}`;
+        $('#prev').disabled = index === 0;
+        $('#next').disabled = index === results.length - 1;
+        $('#path').textContent = hint(r) + (r.via ? '　→　' + r.via : '');
+        $('#source').hidden = !r.url;
+        $('#source').href = r.url || '#';
+        $('#original').hidden = r.cell !== undefined;
+        $('#original').href = r.file;
+        updateImage();
+        if (!dialog.open) dialog.showModal();
+        history.replaceState(null, '', '#' + r.id);
+      }
+      $('#search').oninput = () => {
+        if (group === 'featured' && $('#search').value.trim()) group = 'all';
+        page = 0;
+        draw();
+      };
+      $('#prev').onclick = () => show(selected - 1);
+      $('#next').onclick = () => show(selected + 1);
+      $('#zoom').onclick = () => {
+        zoom = !zoom;
+        updateImage();
+      };
+      $('#close').onclick = () => dialog.close();
+      dialog.addEventListener('close', () => {
+        if (dialog.open) return;
+        const focus = results[selected];
+        if (!focus) return;
+        if (location.hash !== '#' + focus.id) return;
+        history.replaceState(null, '', location.href.split('#')[0]);
+        const landing = Math.floor(selected / perPage);
+        if (page !== landing) {
+          page = landing;
+          draw();
+        }
+        const target = $('#results [data-id="' + focus.id + '"]');
+        target?.focus({ preventScroll: true });
+        target?.scrollIntoView({ block: 'nearest' });
+      });
+      document.addEventListener('keydown', (e) => {
+        if (dialog.open) {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            show(selected - 1);
+          }
+          if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            show(selected + 1);
+          }
+        } else if (e.key === '/' && document.activeElement !== $('#search')) {
+          e.preventDefault();
+          $('#search').focus();
+        }
+      });
+      function deepLink() {
+        const id = location.hash.slice(1);
+        if (lookup.has(id)) {
+          group = lookup.get(id).group;
+          $('#search').value = '';
+          const index = pools[group].findIndex((r) => r.id === id);
+          page = Math.floor(index / perPage);
+          draw();
+          show(index);
+        } else if (Object.hasOwn(groups, id)) selectGroup(id);
+        else draw();
+      }
+      window.addEventListener('hashchange', deepLink);
+      deepLink();
+    </script>
+  </body>
+</html>

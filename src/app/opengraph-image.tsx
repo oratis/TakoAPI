@@ -1,11 +1,12 @@
 import { ImageResponse } from "next/og";
-import { SITE_NAME, SITE_TAGLINE } from "@/lib/seo";
+import { SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/seo";
+import { Tako } from "@/components/gateway/logo";
 
 export const alt = `${SITE_NAME} — ${SITE_TAGLINE}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// Code-generated default social card. Per-route files can override this later.
+// The default card also serves deployments with only hosted agents.
 export default function Image() {
   return new ImageResponse(
     (
@@ -15,33 +16,45 @@ export default function Image() {
           height: "100%",
           display: "flex",
           flexDirection: "column",
-          justifyContent: "center",
-          padding: "90px",
-          background: "linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%)",
-          color: "white",
+          justifyContent: "space-between",
+          padding: "74px 88px",
+          backgroundColor: "#faf9ff",
           fontFamily: "sans-serif",
+          color: "#16161e",
         }}
       >
-        <div style={{ display: "flex", fontSize: 40, letterSpacing: -1, opacity: 0.92 }}>
-          {SITE_NAME}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", alignItems: "center", fontSize: 44, fontWeight: 700, letterSpacing: -2 }}>
+            <span style={{ display: "flex", color: "#6238db", marginRight: 16 }}>
+              <Tako size={64} />
+            </span>
+            {SITE_NAME}
+          </div>
+          <div style={{ display: "flex", fontSize: 26, color: "#6238db" }}>{new URL(SITE_URL).hostname}</div>
         </div>
-        <div
-          style={{
-            display: "flex",
-            fontSize: 96,
-            fontWeight: 800,
-            lineHeight: 1.02,
-            marginTop: 28,
-            letterSpacing: -3,
-          }}
-        >
-          One API to access all agents
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          <div style={{ display: "flex", fontWeight: 800, fontSize: 114, letterSpacing: -6, color: "#6238db" }}>
+            AI Gateway
+          </div>
+          <div style={{ display: "flex", fontSize: 47, letterSpacing: -1 }}>One key. Every call in view.</div>
         </div>
-        <div style={{ display: "flex", fontSize: 34, opacity: 0.9, marginTop: 30 }}>
-          Discover & invoke AI agents · an OpenRouter for agents
-        </div>
-        <div style={{ display: "flex", fontSize: 30, opacity: 0.85, marginTop: 48 }}>
-          takoapi.com
+        <div style={{ display: "flex", alignItems: "center", borderTop: "2px solid #e1e3ea", paddingTop: 30 }}>
+          {["OpenAI-compatible chat", "A2A", "MCP"].map((label) => (
+            <div
+              key={label}
+              style={{
+                display: "flex",
+                fontSize: 26,
+                marginRight: 20,
+                borderRadius: 16,
+                border: "2px solid #e1d9fc",
+                padding: "12px 22px",
+                backgroundColor: "white",
+              }}
+            >
+              {label}
+            </div>
+          ))}
         </div>
       </div>
     ),

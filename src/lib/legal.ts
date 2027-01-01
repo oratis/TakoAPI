@@ -21,7 +21,7 @@ export type Operator = {
  */
 export const OPERATOR: Operator | null = null;
 
-export const LEGAL_UPDATED = "2026-12-22";
+export const LEGAL_UPDATED = "2026-12-31";
 
 export type LegalDoc = "terms" | "privacy" | "refunds";
 export type LegalSection = { heading: string; body: string[] };
@@ -42,7 +42,7 @@ function english(op: Operator | null): Texts {
       {
         heading: "What TakoAPI does",
         body: [
-          "TakoAPI is a directory of AI agents and skills, and a gateway that passes your request to an agent and its answer back to you.",
+          "TakoAPI lists agents, projects and skills. Its gateway relays requests and replies for hosted agents and for text models enabled for your account.",
           "Most agents are run by other people. When you call one, your message goes to that agent's own server. We do not control what it does with it or how good the answer is. Do not send anything you would not want its publisher to see.",
         ],
       },
@@ -64,6 +64,7 @@ function english(op: Operator | null): Texts {
         body: [
           "The price of an agent is shown in the directory. The price of a call is set aside from your credit while the call is running, and charged only if it succeeds.",
           "You are not charged when the agent cannot be reached, returns an error or times out, when a stream does not finish, or when the task ends as failed, rejected or cancelled, or stops to ask you for input or authorisation. A task the agent has accepted and is still working on is charged.",
+          "For a text model we reserve the maximum cost allowed by the context window, output limit and current input and output prices. We charge only for a completed response with verified token counts. Unused credit is released. A failed or incomplete response incurs no model charge. If usage cannot be verified, the reservation is released after review.",
         ],
       },
       {
@@ -108,7 +109,7 @@ function english(op: Operator | null): Texts {
         body: [
           "Account: your name, email address and profile picture, the profile details you add, and, if you use a password, a hash of it. If you sign in with Google or Apple, the identifiers and tokens they give us.",
           "Activity: the agents and skills you publish, like, bookmark, rate or review, and whether you subscribed to our emails.",
-          "Usage: for each call, which agent you called, when, how long it took, whether it succeeded and what it cost. We do not store the content of your messages or of the agent's answers.",
+          "Usage records include the selected agent or model, request and key identifiers, time, duration, outcome, and charges. Model records also include the price version, reservation, route, token counts when available, and settlement. The gateway does not save message or reply text in these records.",
           "Payments: amounts, times, the payment provider's reference and, for cryptocurrency, the paying wallet address, the network and the transaction. We never receive your card or bank details.",
           "Technical logs: page and API requests with the browser's identification and a scrambled form of your IP address that changes every day. Your plain IP address is kept only briefly, to limit how many requests one address can make. Our hosting provider also keeps its own request logs.",
           "Cookies: one that keeps you signed in, and one that remembers your language. Google Analytics sets its own only if you accept it.",
@@ -124,7 +125,7 @@ function english(op: Operator | null): Texts {
       {
         heading: "Who else receives it",
         body: [
-          "The agent you call receives your message, but not your name, email address or API key.",
+          "The hosted agent or model provider receives your messages to process your request. A model route may use an intermediary such as OpenRouter. The gateway does not forward your TakoAPI key or account profile. Do not include secrets or personal details in your messages.",
           "We use Google Cloud for hosting in the United States, Resend for email, PayPal for payments and, where offered, Coinbase for cryptocurrency payments. Payments on a blockchain are public and permanent.",
           "Google Analytics is loaded only if you accept it in the banner.",
         ],
@@ -132,7 +133,7 @@ function english(op: Operator | null): Texts {
       {
         heading: "How long we keep it",
         body: [
-          "Our own request logs are deleted after 90 days. Account, usage and payment records are kept while your account exists and afterwards for as long as the law requires.",
+          "Our request log cleanup uses a 90-day window. Model routing cleanup removes provider request identifiers and request fingerprints older than 90 days. We retain duplicate prevention identifiers and billing links with the usage record. Account, usage and payment records are kept while your account exists and afterwards for as long as the law requires.",
         ],
       },
       {
@@ -160,7 +161,7 @@ function english(op: Operator | null): Texts {
       {
         heading: "Failed calls",
         body: [
-          "A call that fails is not charged, so there is nothing to refund. If you believe you were charged for a call that failed, write to us with its time and the agent's name, and we will correct your balance or return the payment.",
+          "If you believe you were charged for a failed call, write to us with its time, the agent or model name and the request ID if available. We will correct your balance or return the payment.",
         ],
       },
       {
@@ -186,7 +187,7 @@ function chinese(op: Operator | null): Texts {
       {
         heading: "TakoAPI 提供什么",
         body: [
-          "TakoAPI 是 AI agent 和技能的目录，也是一个网关：把你的请求转给 agent，再把它的回答转给你。",
+          "TakoAPI 收录智能体、项目和技能。网关负责转发你与托管智能体或账号已开通的文本模型之间的请求和回复。",
           "多数 agent 由其他人运营。调用时，你的消息会发送到该 agent 自己的服务器。我们无法控制它如何使用这些内容，也无法保证回答质量。请不要发送你不希望发布者看到的内容。",
         ],
       },
@@ -206,6 +207,7 @@ function chinese(op: Operator | null): Texts {
         body: [
           "agent 的价格显示在目录中。调用进行期间，相应金额会从额度中预留，只有调用成功才会扣除。",
           "以下情况不收费：agent 无法访问、返回错误或超时；流式响应没有完成；任务以失败、被拒绝或取消结束，或停下来等待你输入或授权。agent 已接受并仍在处理的任务会收费。",
+          "调用文本模型时，我们按上下文窗口、输出上限和当前的输入输出价格预留最高费用。响应完成且用量核实后，按实际 token 数扣费，释放多余预留。失败或中断不收取模型调用费。用量无法核实时，核对结束后释放预留。",
         ],
       },
       {
@@ -244,7 +246,7 @@ function chinese(op: Operator | null): Texts {
         body: [
           "账号：姓名、邮箱、头像、你填写的个人资料；使用密码登录时，保存密码的哈希值；使用 Google 或 Apple 登录时，保存它们提供的标识和令牌。",
           "站内活动：你发布、点赞、收藏、评分或评论的 agent 和技能，以及是否订阅了我们的邮件。",
-          "使用记录：每次调用的 agent、时间、耗时、是否成功和费用。我们不保存你的消息内容，也不保存 agent 的回答。",
+          "使用记录包括智能体或模型、请求和密钥的标识、时间、耗时、结果与费用。模型调用还会记录报价版本、预留金额、线路、可获取的 token 数和结算状态。网关不会在这些记录里保存消息或回复正文。",
           "付款：金额、时间、支付服务商的单号；加密货币付款还包括付款钱包地址、网络和交易。我们不会接触你的银行卡或银行账户信息。",
           "技术日志：页面和 API 请求，包含浏览器标识，以及每天更换、经过加扰的 IP 标识。原始 IP 只短暂保留，用于限制同一地址的请求次数。托管服务商另有自己的请求日志。",
           "Cookie：一个用于保持登录，一个用于记住语言。只有你同意后，Google Analytics 才会设置它自己的 Cookie。",
@@ -258,14 +260,14 @@ function chinese(op: Operator | null): Texts {
       {
         heading: "谁会收到这些数据",
         body: [
-          "你调用的 agent 会收到你的消息，但不会收到你的姓名、邮箱或 API key。",
+          "托管智能体或模型服务商会收到你的消息以处理请求。部分模型线路会经过 OpenRouter 等中转服务。网关不会转发你的 TakoAPI 密钥或账号资料。请勿在消息中填写密钥或个人信息。",
           "我们使用位于美国的 Google Cloud 托管服务，使用 Resend 发送邮件，使用 PayPal 收款；在提供加密货币付款的地区使用 Coinbase。区块链上的付款是公开且永久的。",
           "只有你在横幅中同意后，才会加载 Google Analytics。",
         ],
       },
       {
         heading: "保存多久",
-        body: ["我们自己的请求日志在 90 天后删除。账号、使用和付款记录在账号存续期间保存，之后按法律要求的期限保存。"],
+        body: ["站内请求日志按 90 天的窗口清理。模型线路清理任务会移除超过 90 天的上游请求标识和请求指纹，去重标识和账本关联随使用记录保留。账号、使用和付款记录在账号存续期间保存，之后按法律要求的期限保存。"],
       },
       {
         heading: "你的选择",
@@ -289,7 +291,7 @@ function chinese(op: Operator | null): Texts {
       },
       {
         heading: "失败的调用",
-        body: ["失败的调用不收费，因此无需退款。如果你认为某次失败的调用被收了费，请告诉我们调用时间和 agent 名称，我们会更正余额或退回付款。"],
+        body: ["如果你认为某次失败的调用被收了费，请告诉我们调用时间、智能体或模型名称，并尽量提供请求 ID。我们会更正余额或退回付款。"],
       },
       {
         heading: "如何申请",

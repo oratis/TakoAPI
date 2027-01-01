@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { getBalance } from "@/lib/billing";
 import { paypalConfigured } from "@/lib/paypal";
 import { unauthorized } from "@/lib/api";
 import { NO_STORE_HEADERS } from "@/lib/http";
@@ -16,8 +15,8 @@ export async function GET(req: NextRequest) {
   if (!session?.user?.id) return unauthorized();
   const userId = session.user.id;
 
-  const [balanceUsd, ledger, topUps] = await Promise.all([
-    getBalance(userId),
+  const [account, ledger, topUps] = await Promise.all([
+    prisma.creditBalance.findUnique({ where: {userId}, select:{balanceUsd:true, heldUsd:true} }),
     prisma.ledgerEntry.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
@@ -34,7 +33,9 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json(
     {
-      balanceUsd,
+      balanceUsd:Number(account?.balanceUsd ?? 0),
+      heldUsd:Number(account?.heldUsd ?? 0),
+      availableUsd:Number(account?.balanceUsd.minus(account.heldUsd) ?? 0),
       // PayPal top-up turns on automatically once PAYPAL_CLIENT_ID/SECRET are set;
       // until then the UI shows credits as read-only.
       topUpEnabled: paypalConfigured(),
@@ -45,6 +46,7 @@ export async function GET(req: NextRequest) {
       topUps: topUps.map((p) => ({ ...p, amountUsd: Number(p.amountUsd) })),
       ledger: ledger.map((e) => ({
         id: e.id,
+        invocationId: e.invocationId,
         type: e.type,
         amountUsd: Number(e.amountUsd),
         note: e.note,

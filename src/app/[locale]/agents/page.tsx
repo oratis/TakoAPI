@@ -108,6 +108,7 @@ const AGENT_CARD_SELECT = {
   description: true,
   kind: true,
   pricingModel: true,
+  paymentMode:true,
   unitPriceUsd: true,
   protocols: true,
   streaming: true,
@@ -192,6 +193,7 @@ export default async function AgentsMarketplacePage({
   if (scenario) where.scenarios = { has: scenario };
   if (protocol) where.protocols = { has: protocol } as Prisma.AgentWhereInput["protocols"];
   if (pricing) where.pricingModel = pricing as Prisma.AgentWhereInput["pricingModel"];
+  if (pricing==="FREE")where.paymentMode="PLATFORM";
   if (q) {
     where.OR = [
       { name: { contains: q, mode: "insensitive" } },
