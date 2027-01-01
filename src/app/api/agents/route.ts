@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
     if (pricing) {
       const p = pricing.toUpperCase();
       if (PRICING.has(p)) where.pricingModel = p as Prisma.AgentWhereInput["pricingModel"];
+      if (p === "FREE") where.paymentMode = "PLATFORM";
     }
     if (q) {
       where.OR = [

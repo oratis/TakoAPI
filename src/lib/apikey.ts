@@ -45,7 +45,7 @@ export function gatewayRateLimit(key: { rateLimit: number | null }): number {
 const LAST_USED_WRITE_INTERVAL_MS = 60_000;
 const lastUsedWrites = new Map<string, number>();
 
-function touchLastUsed(id: string): void {
+export function touchLastUsed(id: string): void {
   const now = Date.now();
   const previous = lastUsedWrites.get(id);
   if (previous && now - previous < LAST_USED_WRITE_INTERVAL_MS) return;

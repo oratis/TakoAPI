@@ -1,242 +1,285 @@
 "use client";
 
 import { useSession, signOut } from "next-auth/react";
-import { useEffect, useId, useRef, useState } from "react";
-import { Menu, X, User, LogOut, Shield, KeyRound, Bookmark, LayoutList, Upload, ChevronDown } from "lucide-react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  Bookmark,
+  Bot,
+  Boxes,
+  ChartNoAxesColumn,
+  ChevronDown,
+  CircleUserRound,
+  CodeXml,
+  Command,
+  FileText,
+  GitFork,
+  KeyRound,
+  Layers,
+  LayoutGrid,
+  List,
+  LogOut,
+  Menu,
+  Plus,
+  Search,
+  Shield,
+  Terminal,
+  Upload,
+  X,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
-import { trackActivation } from "@/lib/activation-events";
-import { apiKeyHref } from "@/lib/callback-url";
 import LocaleSwitcher from "@/components/LocaleSwitcher";
-import SiteSearch from "@/components/ui/SiteSearch";
+import { ActivationLink } from "@/components/dashboard/activation-link";
+import { Tako } from "@/components/gateway/logo";
+import { QuickSearch } from "./QuickSearch";
+import { signInReturn, type Target } from "@/lib/gateway/target";
+import { fetchJson, useAsync } from "@/hooks/useAsync";
 
-// Primary navigation. One product story: agents first, projects and skills as
-// sub-catalogs, and "Get API key" as the standing call to action. The account
-// menu opens on click (not hover) so it works with touch and keyboard, and both
-// menus carry the ARIA state assistive tech expects.
-const NAV: { href: string; key: "agents" | "projects" | "skills" | "docs" | "install" }[] = [
-  { href: "/agents", key: "agents" },
-  { href: "/agents?kind=PROJECT", key: "projects" },
-  { href: "/skills", key: "skills" },
-  { href: "/docs", key: "docs" },
-  { href: "/install", key: "install" },
-];
+type Item = [string, string, typeof Bot];
 
-export default function Header() {
-  const { data: session, status } = useSession();
-  const t = useTranslations("Header");
-  const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
-  const accountRef = useRef<HTMLDivElement>(null);
-  const mobileId = useId();
-  const accountId = useId();
-  const isAdmin = (session?.user as { role?: string } | undefined)?.role === "admin";
-  const keyHref = apiKeyHref(status);
-  const signInHref = { pathname: "/auth/signin", query: { callbackUrl: pathname } } as const;
-
-  // Close the account menu on outside click / Escape.
-  useEffect(() => {
-    if (!accountOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (accountRef.current && !accountRef.current.contains(e.target as Node)) setAccountOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAccountOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [accountOpen]);
-
-  const menuItem = "flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50";
-
+function Login({ close }: { close: () => void }) {
+  const params = useSearchParams(),
+    pathname = usePathname(),
+    h = useTranslations("Header");
+  const callbackUrl = signInReturn(pathname, params);
   return (
-    <header className="sticky top-0 z-50 bg-white/85 backdrop-blur-md border-b border-gray-200">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:z-[60] focus:rounded-md focus:bg-purple-600 focus:px-3 focus:py-2 focus:text-sm focus:text-white"
-      >
-        {t("skipToContent")}
+    <Link className="site-login" href={{ pathname: "/auth/signin", query: { callbackUrl } }} onClick={close}>
+      {h("signIn")}
+    </Link>
+  );
+}
+
+export default function Header({ playground = true }: { playground?: boolean }) {
+  const { data: session, status } = useSession();
+  const h = useTranslations("Header"),
+    t = useTranslations("Gateway"),
+    f = useTranslations("Footer"),
+    a = useTranslations("Agents");
+  const pathname = usePathname();
+  const [open, setOpen] = useState<string | null>(null);
+  // Static pages share a layout. Look up model availability for this viewer
+  // only when the menu opens, without baking a pilot ID into public HTML.
+  const modelMenu = useAsync(
+    () =>
+      fetchJson<{ items: Target[] }>("/api/catalog?type=model&limit=1", {
+        cache: "no-store",
+        signal: AbortSignal.timeout(4000),
+      }),
+    [session?.user?.id, open],
+    open === "/catalog"
+  );
+  const root = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  const search = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(null);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (event.isComposing) return;
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.key.toLowerCase() === "k" &&
+        !document.querySelector("dialog[open]")
+      ) {
+        event.preventDefault();
+        trigger.current = search.current;
+        setOpen("search");
+      }
+      if (event.key === "Escape" && open) {
+        setOpen(null);
+        trigger.current?.focus();
+      }
+    };
+    function outside(e: Event) {
+      if (!root.current?.contains(e.target as Node)) setOpen(null);
+    }
+    document.addEventListener("keydown", key);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [open]);
+  const toggle = (id: string, e: React.MouseEvent<HTMLButtonElement>) => {
+    trigger.current = e.currentTarget;
+    setOpen(open === id ? null : id);
+  };
+  const primary: Item[] = [
+    ["/catalog", t("catalog"), Boxes],
+    ...(playground ? [["/playground", t("playground"), Terminal] as Item] : []),
+    ["/pricing", t("pricing"), ChartNoAxesColumn],
+    ["/docs", h("docs"), FileText],
+    ["/install", t("tools"), CodeXml],
+    ["/community", t("community"), LayoutGrid],
+  ];
+  const resources: Item[] = [
+    ["/agents", h("agents"), Bot],
+    ["/agents?kind=PROJECT", h("projects"), GitFork],
+    ["/skills", h("skills"), Layers],
+    ["/scenarios", f("scenarios"), LayoutGrid],
+    ["/trending", useTranslations("Trending")("title"), ChartNoAxesColumn],
+    ["/submit-agent", h("publishAgent"), Upload],
+    ["/submit", useTranslations("Submit")("submitSkill"), Plus],
+    ["/badge", f("badge"), CodeXml],
+    ["/blog", f("blog"), FileText],
+    ["/openclaw", t("openclaw"), Terminal],
+    ["/install", h("install"), Terminal],
+  ];
+  const catalog: Item[] = [
+    ...(modelMenu.data?.items.length ? [["/catalog?type=model", t("model"), Boxes] as Item] : []),
+    ["/catalog?type=agent", t("agent"), Bot],
+    ["/catalog?price=free", a("pricingFree"), KeyRound],
+    ["/catalog?protocol=OPENAI_COMPAT", "OpenAI", CodeXml],
+    ["/catalog?protocol=A2A", "A2A", Boxes],
+    ["/catalog?protocol=MCP", "MCP", Terminal],
+    ["/scenarios", f("scenarios"), LayoutGrid],
+  ];
+  const account: Item[] = [
+    ["/dashboard", t("console"), LayoutGrid],
+    ["/dashboard?tab=keys", h("apiUsage"), KeyRound],
+    ["/profile", h("myListings"), List],
+    ["/bookmarks", h("myBookmarks"), Bookmark],
+    ["/submit-agent", h("publishAgent"), Upload],
+  ];
+  if ((session?.user as { role?: string })?.role === "admin") account.push(["/admin", h("adminPanel"), Shield]);
+  function renderLinks(items: Item[]) {
+    return items.map(([href, label, Icon]) => (
+      <Link key={href} href={href} onClick={close}>
+        <Icon size={17} />
+        {label}
+      </Link>
+    ));
+  }
+  const accountMenu = (
+    <>
+      {renderLinks(account)}
+      <button type="button" onClick={() => void signOut()}>
+        <LogOut size={16} />
+        {h("signOut")}
+      </button>
+    </>
+  );
+  const login = (
+    <Suspense>
+      <Login close={close} />
+    </Suspense>
+  );
+  return (
+    <header ref={root} className="site-header">
+      <a className="site-skip" href="#main">
+        {h("skipToContent")}
       </a>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-4 h-16">
-          {/* Logo */}
-          <Link href="/" className="flex items-center gap-2 shrink-0" aria-label="TakoAPI">
-            <span className="text-2xl" aria-hidden>🐙</span>
-            <span className="text-xl font-bold bg-gradient-to-r from-purple-600 to-blue-500 bg-clip-text text-transparent">
-              TakoAPI
-            </span>
-          </Link>
-
-          {/* Search - desktop */}
-          {pathname !== "/agents" && (
-            <div className="hidden 2xl:block min-w-0 flex-1 max-w-md">
-              <SiteSearch />
-            </div>
-          )}
-
-          {/* Nav links - desktop */}
-          <nav className="hidden xl:flex items-center gap-1" aria-label={t("mainNav")}>
-            {NAV.map((item) => {
-              const active =
-                item.key === "projects"
-                  ? false
-                  : item.href === "/agents"
-                    ? pathname === "/agents" || pathname.startsWith("/agents/")
-                    : pathname === item.href || pathname.startsWith(item.href + "/");
-              return (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={`px-2.5 py-1.5 rounded-md text-sm transition-colors ${
-                    active ? "text-purple-700 bg-purple-50 font-medium" : "text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                  }`}
-                >
-                  {t(item.key)}
+      <div className="site-bar">
+        <Link href="/" aria-label="TakoAPI" className="site-brand" onClick={close}>
+          <Tako />
+          TakoAPI
+        </Link>
+        <nav aria-label={h("mainNav")} className="site-nav">
+          {primary.map(([href, label]) => {
+            const children = href === "/community" ? resources : href === "/catalog" ? catalog : null;
+            return (
+              <div key={href} className="site-group">
+                <Link href={href} aria-current={pathname === href ? "page" : undefined} onClick={close}>
+                  {label}
                 </Link>
-              );
-            })}
-            <Link
-              href={keyHref}
-              onClick={() => trackActivation("activation_cta", "header")}
-              className="ms-2 inline-flex items-center gap-1.5 text-sm bg-purple-600 text-white px-4 py-2 rounded-full hover:bg-purple-700 transition-colors"
-            >
-              <KeyRound className="h-4 w-4" />
-              {t("getApiKey")}
-            </Link>
-            <div className="ms-1">
-              <LocaleSwitcher />
-            </div>
-            {session ? (
-              <div className="relative ms-1" ref={accountRef}>
-                <button
-                  type="button"
-                  onClick={() => setAccountOpen((o) => !o)}
-                  aria-haspopup="menu"
-                  aria-expanded={accountOpen}
-                  aria-controls={accountId}
-                  className="flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-50"
-                >
-                  <User className="h-4 w-4" />
-                  <span className="max-w-[10rem] truncate">{session.user?.name || t("account")}</span>
-                  <ChevronDown className="h-3.5 w-3.5" aria-hidden />
-                </button>
-                {accountOpen && (
-                  <div
-                    id={accountId}
-                    role="menu"
-                    className="absolute end-0 top-full mt-1 w-52 overflow-hidden rounded-lg bg-white shadow-lg border border-gray-200"
-                  >
-                    <Link href="/profile" role="menuitem" className={menuItem} onClick={() => setAccountOpen(false)}>
-                      <LayoutList className="h-3.5 w-3.5" /> {t("myListings")}
-                    </Link>
-                    <Link href="/bookmarks" role="menuitem" className={menuItem} onClick={() => setAccountOpen(false)}>
-                      <Bookmark className="h-3.5 w-3.5" /> {t("myBookmarks")}
-                    </Link>
-                    <Link href="/dashboard" role="menuitem" className={menuItem} onClick={() => setAccountOpen(false)}>
-                      <KeyRound className="h-3.5 w-3.5" /> {t("apiUsage")}
-                    </Link>
-                    <Link href="/submit-agent" role="menuitem" className={menuItem} onClick={() => setAccountOpen(false)}>
-                      <Upload className="h-3.5 w-3.5" /> {t("publishAgent")}
-                    </Link>
-                    {isAdmin && (
-                      <Link href="/admin" role="menuitem" className={menuItem} onClick={() => setAccountOpen(false)}>
-                        <Shield className="h-3.5 w-3.5" /> {t("adminPanel")}
-                      </Link>
-                    )}
+                {children && (
+                  <>
                     <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => signOut()}
-                      className={`w-full text-start border-t border-gray-100 ${menuItem}`}
+                      aria-label={label + " " + h("openMenu")}
+                      onClick={(e) => toggle(href, e)}
+                      aria-expanded={open === href}
                     >
-                      <LogOut className="h-3.5 w-3.5" /> {t("signOut")}
+                      <ChevronDown size={13} />
                     </button>
-                  </div>
+                    {open === href && <div className="site-panel wide">{renderLinks(children)}</div>}
+                  </>
                 )}
               </div>
-            ) : (
-              <Link href={signInHref} className="ms-1 text-sm text-gray-600 hover:text-gray-900 px-2 py-1.5">
-                {t("signIn")}
+            );
+          })}
+        </nav>
+        <div className="site-tray">
+          <Link className="site-native-search" href="/community#community-search" aria-label={h("search")}>
+            <Search size={18} />
+          </Link>
+          <button aria-label={h("search")} ref={search} onClick={(e) => toggle("search", e)} className="site-find">
+            <Search size={18} />
+            <kbd>
+              <Command size={11} /> K
+            </kbd>
+          </button>
+          <LocaleSwitcher className="site-language" />
+          <div className="site-desktop">{status === "unauthenticated" && login}</div>
+          <div onClick={close} className="site-cta">
+            {session ? (
+              <Link href="/dashboard">
+                <LayoutGrid size={16} />
+                {t("console")}
               </Link>
+            ) : (
+              <ActivationLink destination="/dashboard?tab=keys" className="site-key" source="header">
+                {h("getApiKey")}
+              </ActivationLink>
             )}
-          </nav>
-
-          {/* Mobile menu button */}
+          </div>
+          {session && (
+            <div className="site-group site-desktop">
+              <button
+                aria-label={h("account")}
+                aria-expanded={open === "account"}
+                onClick={(e) => toggle("account", e)}
+              >
+                <CircleUserRound size={22} />
+              </button>
+              {open === "account" && (
+                <div className="site-panel">
+                  <strong>{session.user?.name || h("account")}</strong>
+                  {accountMenu}
+                </div>
+              )}
+            </div>
+          )}
           <button
-            type="button"
-            className="xl:hidden p-2 rounded-md text-gray-700 hover:bg-gray-50"
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-label={menuOpen ? t("closeMenu") : t("openMenu")}
-            aria-expanded={menuOpen}
-            aria-controls={mobileId}
+            aria-label={h(open === "mobile" ? "closeMenu" : "openMenu")}
+            onClick={(e) => toggle("mobile", e)}
+            className="site-mobile"
+            aria-expanded={open === "mobile"}
           >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {open === "mobile" ? <X size={21} /> : <Menu size={21} />}
           </button>
         </div>
-
-        {/* Mobile menu */}
-        {menuOpen && (
-          <div id={mobileId} className="xl:hidden pb-4 space-y-3">
-            <SiteSearch />
-            <nav className="flex flex-col gap-1" aria-label={t("mainNav")}>
-              {NAV.map((item) => (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  className="text-sm text-gray-700 py-2 px-1"
-                  onClick={() => setMenuOpen(false)}
-                >
-                  {t(item.key)}
-                </Link>
-              ))}
-              <Link
-                href={keyHref}
-                className="mt-1 inline-flex w-fit items-center gap-1.5 text-sm bg-purple-600 text-white px-4 py-2 rounded-full"
-                onClick={() => {
-                  trackActivation("activation_cta", "header");
-                  setMenuOpen(false);
-                }}
-              >
-                <KeyRound className="h-4 w-4" /> {t("getApiKey")}
-              </Link>
-              {session ? (
-                <>
-                  <Link href="/profile" className="text-sm text-gray-700 py-2 px-1" onClick={() => setMenuOpen(false)}>
-                    {t("myListings")}
-                  </Link>
-                  <Link href="/bookmarks" className="text-sm text-gray-700 py-2 px-1" onClick={() => setMenuOpen(false)}>
-                    {t("myBookmarks")}
-                  </Link>
-                  <Link href="/submit-agent" className="text-sm text-gray-700 py-2 px-1" onClick={() => setMenuOpen(false)}>
-                    {t("publishAgent")}
-                  </Link>
-                  {isAdmin && (
-                    <Link href="/admin" className="text-sm text-gray-700 py-2 px-1" onClick={() => setMenuOpen(false)}>
-                      {t("adminPanel")}
-                    </Link>
-                  )}
-                  <button type="button" onClick={() => signOut()} className="text-start text-sm text-gray-700 py-2 px-1">
-                    {t("signOut")}
-                  </button>
-                </>
-              ) : (
-                <Link href={signInHref} className="text-sm text-gray-700 py-2 px-1" onClick={() => setMenuOpen(false)}>
-                  {t("signIn")}
-                </Link>
-              )}
-              <div className="pt-1">
-                <LocaleSwitcher className="w-full" />
-              </div>
-            </nav>
-          </div>
-        )}
       </div>
+      {open === "mobile" && (
+        <nav className="site-panel site-drawer" aria-label={h("mainNav")}>
+          {renderLinks(primary)}
+          <hr />
+          {renderLinks(resources.slice(0, -1))}
+          <hr />
+          {session ? (
+            accountMenu
+          ) : (
+            <>
+              {login}
+              <ActivationLink className="site-signup" destination="/dashboard?tab=keys" source="header">
+                {h("getApiKey")}
+              </ActivationLink>
+            </>
+          )}
+        </nav>
+      )}
+      {open === "search" && (
+        <QuickSearch
+          close={close}
+          items={[
+            ...primary,
+            ...resources.slice(0, -1),
+            ["/dashboard", t("console"), LayoutGrid],
+            ["/dashboard?tab=keys", h("apiUsage"), KeyRound],
+          ]}
+        />
+      )}
     </header>
   );
 }

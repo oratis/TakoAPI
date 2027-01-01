@@ -610,7 +610,17 @@ model Invocation {
   id          String        @id @default(cuid())
   apiKeyId    String?
   userId      String?
-  agentId     String
+  // Exactly one target, enforced by Invocation_one_target in migration 021.
+  agentId     String?
+  modelId     String?
+  source      String        @default("api")
+  collector   String?
+  priceRef    String?
+  quotedUsd   Decimal?      @db.Decimal(14, 6)
+  streaming   Boolean       @default(false)
+  dedupeKey   String?       @unique
+  fingerprint String?
+  finishedAt  DateTime?
   protocol    AgentProtocol
   status      Int
   taskState   String?
@@ -620,13 +630,115 @@ model Invocation {
   billedUsd   Decimal?      @db.Decimal(14, 6)
   errorCode   String?
   createdAt   DateTime      @default(now())
-  agent       Agent         @relation(fields: [agentId], references: [id])
+  agent       Agent?        @relation(fields: [agentId], references: [id], onDelete: Restrict)
+  model       GatewayModel? @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  settlement  Settlement?
+  attempts    RouteAttempt[]
+  usage       UsageRecord?
   apiKey      ApiKey?       @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
   x402Payment X402Payment?
 
   @@index([agentId, createdAt])
+  @@index([modelId, createdAt])
+  @@index([userId, createdAt, id])
   @@index([apiKeyId, createdAt])
   @@index([userId, createdAt])
+}
+
+// Each publication is a new immutable price + provider route. The next
+// publication supersedes the previous one even if its expiry is later.
+model GatewayModel {
+  id              String          @id // model:provider/model-id
+  slug            String          @unique
+  provider        String
+  name            String
+  description     String
+  contextTokens   Int
+  maxOutputTokens Int
+  streaming       Boolean         @default(false)
+  enabled         Boolean         @default(false)
+  version         Int             @default(1)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  prices          PriceRevision[]
+  invocations     Invocation[]
+}
+
+model PriceRevision {
+  id           String       @id @default(cuid())
+  modelId      String
+  version      Int
+  inputUsd     Decimal      @db.Decimal(14, 6) // per million tokens
+  outputUsd    Decimal      @db.Decimal(14, 6)
+  effectiveAt  DateTime     @default(now())
+  expiresAt    DateTime
+  model        GatewayModel @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  route        ProviderRoute?
+  settlements  Settlement[]
+
+  @@unique([modelId, version])
+}
+
+model ProviderRoute {
+  id            String         @id @default(cuid())
+  revisionId    String         @unique
+  alias         String // allowlisted deployment configuration, never a key or URL
+  binding       String // fingerprint of URL, model and provider policy, excludes credentials
+  region        String
+  upstreamModel String
+  inputCostUsd  Decimal        @db.Decimal(14, 6)
+  outputCostUsd Decimal        @db.Decimal(14, 6)
+  tokenField    String         @default("max_tokens")
+  revision      PriceRevision  @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+  attempts      RouteAttempt[]
+}
+
+model RouteAttempt {
+  id           String        @id @default(cuid())
+  invocationId String
+  routeId      String
+  sequence     Int           @default(1)
+  upstreamRef  String?
+  reportedCostUsd Decimal? @db.Decimal(20, 12)
+  firstByteMs  Int?
+  latencyMs    Int?
+  errorCode    String?
+  createdAt    DateTime      @default(now())
+  invocation   Invocation    @relation(fields: [invocationId], references: [id], onDelete: Cascade)
+  route        ProviderRoute @relation(fields: [routeId], references: [id], onDelete: Restrict)
+
+  @@unique([invocationId, sequence])
+  @@index([createdAt])
+}
+
+model UsageRecord {
+  invocationId String      @id
+  inputTokens  Int
+  outputTokens Int
+  verified     Boolean
+  source       String      @default("provider")
+  invocation   Invocation  @relation(fields: [invocationId], references: [id], onDelete: Cascade)
+}
+
+enum SettlementState {
+  RESERVED
+  REVIEW
+  RELEASED
+  SETTLED
+  DECLINED
+}
+
+model Settlement {
+  invocationId String          @id
+  revisionId   String
+  holdId       String?         @unique // retained after release
+  state        SettlementState
+  deadline     DateTime
+  updatedAt    DateTime        @updatedAt
+  invocation   Invocation      @relation(fields: [invocationId], references: [id], onDelete: Restrict)
+  revision     PriceRevision   @relation(fields: [revisionId], references: [id], onDelete: Restrict)
+
+  @@index([state, deadline])
 }
 
 // ─────────────────────────────────────────────────────────────

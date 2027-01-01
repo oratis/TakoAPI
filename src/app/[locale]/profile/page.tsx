@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { Link } from "@/i18n/navigation";
 import { SignInPrompt } from "@/components/SignInPrompt";
+import { signInReturn } from "@/lib/gateway/target";
 
 export const dynamic = "force-dynamic";
 
@@ -40,15 +41,16 @@ export default async function ProfilePage({
   setRequestLocale(locale);
   const t = await getTranslations("Profile");
   const tComponents = await getTranslations("Components");
-  const session = await auth();
+  const [session, sp] = await Promise.all([auth(), searchParams]);
   if (!session?.user?.id) {
-    return <SignInPrompt title={t("title")} description={t("signInPrompt")} />;
+    const backTo = signInReturn("/profile", new URLSearchParams({ tab: sp.tab ?? "", status: sp.status ?? "" }));
+    return <SignInPrompt title={t("title")} description={t("signInPrompt")} backTo={backTo} />;
   }
   const userId = session.user.id;
 
-  const sp = await searchParams;
   const tab: Tab = sp.tab === "skills" ? "skills" : "agents";
-  const status: Status = (["APPROVED", "PENDING", "REJECTED", "DISABLED"] as const).includes(sp.status as never)
+  const statusTabs: Status[] = ["", "APPROVED", "PENDING", "REJECTED", ...(tab === "agents" ? (["DISABLED"] as Status[]) : [])];
+  const status: Status = statusTabs.includes(sp.status as Status)
     ? (sp.status as Status)
     : "";
 
@@ -74,7 +76,6 @@ export default async function ProfilePage({
 
   const count = (rows: { status: string }[], s: Status) => (s ? rows.filter((r) => r.status === s).length : rows.length);
   const rowsAll = tab === "agents" ? agents : skills;
-  const statusTabs: Status[] = ["", "APPROVED", "PENDING", "REJECTED", ...(tab === "agents" ? (["DISABLED"] as Status[]) : [])];
   const href = (patch: { tab?: Tab; status?: Status }) => {
     const q: Record<string, string> = {};
     const nt = patch.tab ?? tab;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isAuthorizedCron } from "@/lib/cron-auth";
 import { pruneSkillViewEvents } from "@/lib/views";
+import { pruneGatewayMetadata } from "@/lib/gateway/settlement";
 
 // Cron-only endpoint: age out the two tables that grow with traffic and that
 // nothing else deletes from — RequestLog rows, and the SkillEvent rows that
@@ -81,8 +82,10 @@ async function handle(req: NextRequest) {
     console.error("[retention] SkillEvent view purge failed", { err: viewSweepError });
   }
 
+  const gatewayPruned = await pruneGatewayMetadata();
   return NextResponse.json({
-    tables: ["RequestLog", "SkillEvent"],
+    tables: ["RequestLog", "SkillEvent", "RouteAttempt", "Invocation"],
+    gatewayPruned,
     retentionDays: RETENTION_DAYS,
     deleted,
     batches,

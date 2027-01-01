@@ -7,10 +7,13 @@ import { SITE_URL, SITE_NAME, SITE_KEYWORDS, localizedAlternates, localizedUrl }
 import { routing } from "@/i18n/routing";
 import { localeDir, localeOg } from "@/lib/locales";
 import "../globals.css";
+import "@/components/gateway/gateway.css";
+import "@/components/gateway/site.css";
 import Providers from "../providers";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Analytics } from "@/components/Analytics";
+import { playgroundEnabled } from "@/lib/gateway/registry";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -108,7 +111,7 @@ export default async function LocaleLayout({
             the request config, shipping only the active locale to the client. */}
         <NextIntlClientProvider>
           <Providers>
-            <Header />
+            <Header playground={playgroundEnabled()} />
             <main id="main" className="flex-1">
               {children}
             </main>

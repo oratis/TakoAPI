@@ -39,6 +39,7 @@ export default async function InstallPage({ params }: { params: Promise<{ locale
   const { locale } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("Install");
+  const gateway=await getTranslations("Gateway");
 
   const howToLd = {
     "@context": "https://schema.org",
@@ -88,6 +89,7 @@ export default async function InstallPage({ params }: { params: Promise<{ locale
             <span className="inline-flex items-center gap-1.5"><Bot className="h-4 w-4 text-purple-600" /> Claude Code</span>
             <span className="inline-flex items-center gap-1.5"><Boxes className="h-4 w-4 text-purple-600" /> Codex</span>
             <span className="inline-flex items-center gap-1.5"><Blocks className="h-4 w-4 text-purple-600" /> OpenCode</span>
+            <Link className="font-medium text-purple-700 underline" href="/openclaw">{gateway("openclaw")} ↗</Link>
           </div>
         </div>
       </section>

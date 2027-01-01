@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { unauthorized } from "@/lib/api";
-import { generateApiKey } from "@/lib/apikey";
+import { generateApiKey, gatewayRateLimit } from "@/lib/apikey";
+import { NO_STORE_HEADERS } from "@/lib/http";
 
 // List the current user's active API keys (never returns the secret).
 export async function GET() {
@@ -10,10 +11,10 @@ export async function GET() {
   if (!session?.user?.id) return unauthorized();
   const keys = await prisma.apiKey.findMany({
     where: { userId: session.user.id, revokedAt: null },
-    select: { id: true, name: true, prefix: true, lastUsedAt: true, createdAt: true },
+    select: { id: true, name: true, prefix: true, lastUsedAt: true, createdAt: true, rateLimit:true },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json({ keys });
+  return NextResponse.json({ keys:keys.map(key=>({...key,rateLimit:gatewayRateLimit(key)})) }, { headers: NO_STORE_HEADERS });
 }
 
 // Create a new API key. The full secret is returned ONCE.
@@ -29,5 +30,5 @@ export async function POST(req: NextRequest) {
     select: { id: true, name: true, prefix: true, createdAt: true },
   });
 
-  return NextResponse.json({ ...created, key }, { status: 201 });
+  return NextResponse.json({ ...created, key }, { status: 201, headers: NO_STORE_HEADERS });
 }

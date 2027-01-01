@@ -42,25 +42,47 @@ async function report(from, until) {
             AND lower(coalesce(u.provider, '')) <> 'openclaw'
             AND trim(coalesce(u.name, '')) NOT ILIKE 'TakoAPI QA%'
             AND trim(coalesce(u.email, '')) !~* '(@|[.])(resend[.]dev|example[.](com|org|net)|example|invalid|test|localhost)$'
-        ), per_user AS (
-          -- Include earlier events when finding the first success. A repeat
-          -- caller or a second key must never count as another activation.
-          SELECT p.id, p.registered, p.has_signal,
-                 bool_or(k."createdAt" >= b.start_at) AS created_key,
-                 bool_or(i."createdAt" >= b.start_at) AS metered,
-                 min(i."createdAt") FILTER (
-                   WHERE i.status BETWEEN 200 AND 299 AND i.status <> 202
-                     AND i."errorCode" IS NULL
-                     AND (i."taskState" IS NULL OR
-                          lower(trim(i."taskState")) IN ('completed', 'task_state_completed'))
-                 ) AS first_success
+        ), activity AS (
+          -- Keep all eligible keys (including inactive historical keys). Count
+          -- genuine attempts only. Rejected admissions never reached a route.
+          SELECT p.id, p.registered, p.has_signal, k."createdAt" AS issued,
+                 i.id AS request, i."createdAt" AS attempted, i."agentId",
+                 i.source, i."taskState",
+                 CASE WHEN i.status BETWEEN 200 AND 299 AND i.status <> 202
+                        AND i."errorCode" IS NULL
+                        AND (i."taskState" IS NULL OR
+                             lower(trim(i."taskState")) IN ('completed','task_state_completed'))
+                        AND coalesce(i."finishedAt",i."createdAt") < b.end_at
+                      THEN coalesce(i."finishedAt",i."createdAt") END AS completed,
+                 CASE WHEN i.collector IN ('x402','upstream') THEN 'external'
+                      WHEN i."billedUsd" > 0 THEN 'paid'
+                      WHEN i."modelId" IS NOT NULL AND i."billedUsd" IS NULL THEN 'unverified'
+                      ELSE 'free' END AS charge
           FROM people p CROSS JOIN bounds b
           LEFT JOIN "ApiKey" k ON k."userId" = p.id
             AND k."createdAt" >= p.registered AND k."createdAt" < b.end_at
+            AND (k."revokedAt" IS NULL OR k."revokedAt">k."createdAt")
           LEFT JOIN "Invocation" i ON i."apiKeyId" = k.id AND i."userId" = p.id
             AND i."createdAt" >= k."createdAt" AND i."createdAt" < b.end_at
             AND (k."revokedAt" IS NULL OR i."createdAt" < k."revokedAt")
-          GROUP BY p.id, p.registered, p.has_signal
+            AND i.source IN ('api','playground') AND i."unitsBilled" IS DISTINCT FROM 0
+            AND NOT EXISTS (SELECT 1 FROM "Settlement" s WHERE s."invocationId"=i.id AND s.state='DECLINED')
+        ), first_call AS (
+          SELECT DISTINCT ON (id) id, completed AS first_success, charge, source
+          FROM activity WHERE completed IS NOT NULL ORDER BY id,completed,request
+        ), per_user AS (
+          SELECT id, registered, has_signal, min(issued) AS first_key, max(issued)>=start_at AS created_key,
+                 max(attempted)>=start_at AS metered,
+                 min(completed) FILTER (WHERE "agentId" IS NOT NULL) AS first_agent,
+                 bool_or(attempted >= start_at AND lower(trim("taskState")) IN
+                   ('submitted','working','task_state_submitted','task_state_working')) AS accepted
+          FROM activity CROSS JOIN bounds GROUP BY id, registered, has_signal,start_at
+        ), cohort AS (
+          SELECT u.*,f.first_success,f.charge,f.source,b.start_at,
+                 u.first_key>=b.start_at AND u.first_key+interval '24 hours'
+                   <=least(b.end_at, now() AT TIME ZONE 'UTC') AS mature,
+                 f.first_success>=u.first_key AND f.first_success<u.first_key+interval '24 hours' AS within_day
+          FROM per_user u LEFT JOIN first_call f USING(id) CROSS JOIN bounds b
         )
         SELECT count(*) FILTER (WHERE registered >= start_at)::int AS registrations,
                count(*) FILTER (WHERE registered >= start_at AND created_key)::int AS new_keys,
@@ -69,8 +91,17 @@ async function report(from, until) {
                count(*) FILTER (WHERE created_key)::int AS key_creators,
                count(*) FILTER (WHERE metered)::int AS callers,
                count(*) FILTER (WHERE first_success >= start_at)::int AS first_calls,
-               count(*) FILTER (WHERE first_success >= start_at AND has_signal)::int AS with_signal
-        FROM per_user CROSS JOIN bounds
+               count(*) FILTER (WHERE first_success >= start_at AND has_signal)::int AS with_signal,
+               count(*) FILTER (WHERE first_agent >= start_at)::int AS first_agent,
+               count(*) FILTER (WHERE accepted)::int AS accepted,
+               count(*) FILTER (WHERE mature)::int AS mature,
+               count(*) FILTER (WHERE mature AND within_day)::int AS converted,
+               count(*) FILTER (WHERE mature AND within_day AND source='playground')::int AS interactive,
+               count(*) FILTER (WHERE mature AND within_day AND charge='paid')::int AS paid,
+               count(*) FILTER (WHERE mature AND within_day AND charge='free')::int AS free,
+               count(*) FILTER (WHERE mature AND within_day AND charge='external')::int AS external,
+               count(*) FILTER (WHERE mature AND within_day AND charge='unverified')::int AS unverified
+        FROM cohort
       `;
     }, { timeout: 20000 });
 
@@ -85,6 +116,14 @@ async function report(from, until) {
       allAccountsInWindow: {
         createdGatewayKey: row.key_creators, meteredAttempt: row.callers,
         firstCompletedCall: row.first_calls, firstCompletedByExistingAccount: row.first_calls - row.new_first,
+      },
+      legacyAgentFirstCompleted: row.first_agent,
+      accountsWithAcceptedTasks: row.accepted,
+      firstGatewayKey24h: {
+        eligibleAfter24h: row.mature, completed: row.converted,
+        rate: row.mature ? row.converted / row.mature : null,
+        firstCompletion: { free: row.free, paid: row.paid, external: row.external, unverified: row.unverified },
+        playground: row.interactive, api: row.converted - row.interactive,
       },
       activationCandidates: {
         target, accounts: row.first_calls, withVerificationSignal: row.with_signal,

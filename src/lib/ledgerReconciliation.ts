@@ -81,10 +81,40 @@ export async function reconcileLedger(): Promise<LedgerCheck[]> {
     ORDER BY "expiresAt"
     LIMIT ${SAMPLE}`;
 
+  // Independently recompute what was owed from the immutable price and
+  // verified counters. The debit check alone cannot catch a consistently
+  // mispriced invocation, or two rows splitting a single charge.
+  const quotes = await prisma.$queryRaw<Row[]>`
+    WITH audit AS (
+      SELECT i.id, i."quotedUsd", i."billedUsd" AS actual, s.state,
+        CASE WHEN s.state='SETTLED' AND u.verified THEN
+          round((v."inputUsd"*u."inputTokens" + v."outputUsd"*u."outputTokens") / 1000000,6)
+        END AS expected,
+        v.id IS DISTINCT FROM i."priceRef" OR v."modelId" IS DISTINCT FROM i."modelId" AS wrong_price,
+        s.state='SETTLED' AND (i.status<>200 OR i."errorCode" IS NOT NULL OR i."taskState" IS DISTINCT FROM 'completed'
+          OR u.verified IS NOT TRUE) AS invalid_outcome
+      FROM "Invocation" i
+      LEFT JOIN "Settlement" s ON s."invocationId"=i.id
+      LEFT JOIN "PriceRevision" v ON v.id=s."revisionId"
+      LEFT JOIN "UsageRecord" u ON u."invocationId"=i.id
+      WHERE i."modelId" IS NOT NULL
+    )
+    SELECT id, COALESCE(expected,0) AS expected, COALESCE(actual,0) AS actual, COUNT(*) OVER () AS count
+    FROM audit WHERE state IS NULL OR wrong_price OR invalid_outcome
+      OR expected IS DISTINCT FROM actual OR actual>"quotedUsd" OR "quotedUsd" IS NULL
+    LIMIT ${SAMPLE}`;
+  const multiple = await prisma.$queryRaw<Row[]>`
+    SELECT i.id, 1 AS expected, count(*)::int AS actual, count(*) OVER () AS count
+    FROM "Invocation" i JOIN "LedgerEntry" l ON l."invocationId"=i.id
+    WHERE i."modelId" IS NOT NULL AND l.type='DEBIT'
+    GROUP BY i.id HAVING count(*)>1 LIMIT ${SAMPLE}`;
+
   return [
     check("balance_vs_ledger", balances),
     check("held_vs_holds", holds),
     check("billed_vs_debited", debits),
     check("stale_holds", stale),
+    check("model_vs_quote", quotes),
+    check("model_duplicate_debit", multiple),
   ];
 }

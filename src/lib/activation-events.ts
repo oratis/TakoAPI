@@ -1,8 +1,8 @@
 // Do not send messages, keys, account identifiers, URLs or free-form labels.
 // The signed-in funnel itself is measured from the database, never from GA.
 export const CONSENT_KEY = "tako.analytics-consent";
-export type EntryPoint = "home" | "docs" | "agent_submitted" | "skill_submitted" | "profile" | "project" | "agent" | "header" | "dashboard";
-type Event = "activation_cta" | "sign_up" | "dashboard_ready" | "api_key_created"
+export type EntryPoint = "home" | "docs" | "agent_submitted" | "skill_submitted" | "profile" | "project" | "agent" | "header" | "dashboard" | "catalog" | "pricing" | "playground" | "model";
+type Event = "activation_cta" | "sign_up" | "dashboard_ready" | "api_key_created" | "sample_copied"
   | "api_key_error" | "gateway_submit" | "gateway_completed" | "gateway_pending" | "gateway_failed";
 
 export function trackActivation(event: Event, entry?: EntryPoint) {

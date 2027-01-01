@@ -18,12 +18,13 @@ export const CATALOG_TAGS = {
   categories: "catalog:categories",
 } as const;
 
-const AGENT_CARD_SELECT = {
+export const AGENT_CARD_SELECT = {
   slug: true,
   name: true,
   description: true,
   kind: true,
   pricingModel: true,
+  paymentMode: true,
   unitPriceUsd: true,
   protocols: true,
   streaming: true,
@@ -38,7 +39,7 @@ const AGENT_CARD_SELECT = {
   _count: { select: { skills: true } },
 } as const;
 
-const SKILL_CARD_SELECT = {
+export const SKILL_CARD_SELECT = {
   id: true,
   name: true,
   slug: true,

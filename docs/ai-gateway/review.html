@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'"
+    />
+    <title>TakoAPI · 设计对照</title>
+    <style>
+      :root {
+        font:
+          15px/1.6 Inter,
+          -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        color: #181821;
+        background: #f8f8fb;
+        --line: #e0e0e8;
+        --ink: #181821;
+        --vi: #6136d5;
+        --text: #5d606f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p,
+      figure {
+        margin: 0;
+      }
+      main,
+      .bar {
+        width: min(95%, 1550px);
+        margin: 0 auto;
+      }
+      header {
+        background: var(--ink);
+        color: white;
+      }
+      .bar,
+      nav,
+      .line,
+      .choice,
+      footer,
+      header div {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 9px;
+      }
+      .bar,
+      .line,
+      footer {
+        justify-content: space-between;
+      }
+      .bar {
+        min-height: 56px;
+        padding: 9px 0;
+      }
+      .bar strong {
+        font-size: 17px;
+        letter-spacing: -0.035em;
+      }
+      .bar a {
+        color: white;
+        font-size: 13px;
+        margin-left: 15px;
+      }
+      .bar i {
+        border-radius: 50%;
+        width: 11px;
+        height: 11px;
+        background: #b497ff;
+        margin-right: 6px;
+      }
+      .bar span {
+        color: #bbbcca;
+        font-size: 13px;
+        margin-inline: 3px;
+      }
+      a {
+        color: var(--vi);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        border: 1px solid var(--line);
+        background: white;
+        border-radius: 8px;
+        padding: 7px 14px;
+        font-size: 14px;
+      }
+      button:hover {
+        border-color: #9382d7;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.4;
+      }
+      button[aria-pressed='true'] {
+        background: var(--ink);
+        color: white;
+        border-color: var(--ink);
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #885bea;
+        outline-offset: 3px;
+      }
+      nav {
+        margin: 23px 0 27px;
+        gap: 6px;
+      }
+      nav button {
+        padding: 7px 13px;
+        font-size: 13px;
+      }
+      sup {
+        font-size: 12px;
+        color: var(--vi);
+        font-weight: 650;
+      }
+      h1 {
+        font-size: clamp(26px, 2.15vw, 37px);
+        line-height: 1.3;
+        letter-spacing: -0.04em;
+        margin: 5px 0 8px;
+      }
+      p {
+        color: var(--text);
+        text-wrap: pretty;
+      }
+      .title {
+        flex: 1;
+        min-width: min(560px, 100%);
+      }
+      #count {
+        font:
+          600 12px/1.5 ui-monospace,
+          monospace;
+        letter-spacing: 0.1em;
+        color: var(--vi);
+      }
+      .choice {
+        gap: 0;
+        padding: 4px;
+        background: #ececf3;
+        border-radius: 10px;
+      }
+      .choice button {
+        background: none;
+        border-color: transparent;
+        padding: 6px 12px;
+        font-size: 13px;
+      }
+      .choice button[aria-pressed='true'] {
+        background: white;
+        color: var(--vi);
+        border-color: var(--line);
+        box-shadow: 0 2px 3px #16161e08;
+      }
+      .grid,
+      .notes {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        margin: 22px 0;
+      }
+      figure {
+        background: white;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        box-shadow: 0 4px 8px #16161e04;
+      }
+      figcaption {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        font-size: 14px;
+        font-weight: 600;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+      }
+      figcaption a {
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      figure > a {
+        display: grid;
+        aspect-ratio: 1.5;
+        align-items: start;
+        background: white;
+        position: relative;
+        overflow: hidden;
+      }
+      figure img {
+        width: 100%;
+        height: 100%;
+        position: absolute;
+        object-fit: contain;
+        object-position: top center;
+        display: block;
+      }
+      #right.built > a {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        align-content: start;
+      }
+      #right.built img {
+        position: static;
+        height: auto;
+      }
+      #right.built.mobile img {
+        max-width: 390px;
+        margin-inline: auto;
+      }
+      figure.mobile > a {
+        aspect-ratio: auto;
+        height: 560px;
+        background: #eeeff5;
+      }
+      .notes {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 24px;
+      }
+      .notes div {
+        border-top: 1px solid #d9dae3;
+        padding: 13px 4px 0;
+      }
+      .notes h2 {
+        font-size: 15px;
+        letter-spacing: -0.01em;
+        margin-bottom: 6px;
+      }
+      .notes h2:before {
+        color: var(--vi);
+        content: attr(data-num);
+        font-size: 12px;
+        font-family: ui-monospace, monospace;
+        padding-right: 10px;
+      }
+      .notes p {
+        font-size: 14px;
+        line-height: 1.8;
+      }
+      footer {
+        border-top: 1px solid var(--line);
+        margin: 26px 0 22px;
+        padding-top: 16px;
+      }
+      footer small {
+        color: var(--text);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 820px) {
+        main,
+        .bar {
+          width: calc(100% - 36px);
+        }
+        nav {
+          flex-wrap: nowrap;
+          white-space: nowrap;
+          overflow: auto;
+          margin: 18px 0 16px;
+          padding: 3px;
+        }
+        nav button {
+          min-height: 42px;
+        }
+        .grid,
+        .notes {
+          grid-template-columns: 1fr;
+          gap: 16px;
+        }
+        .bar span {
+          display: none;
+        }
+        .bar a {
+          margin-left: 4px;
+          font-size: 12px;
+        }
+        .bar strong {
+          font-size: 15px;
+        }
+        .choice {
+          margin-top: 6px;
+        }
+        footer small {
+          display: none;
+        }
+        figure.mobile > a {
+          height: min(660px, 175vw);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <div><i></i><strong>TakoAPI</strong><span> /　AI Gateway 设计对照</span></div>
+        <div><a href="references/index.html">完整图册 ↗</a><a href="prototype/index.html">交互原型 ↗</a></div>
+      </div>
+    </header>
+    <main>
+      <nav aria-label="对照主题"></nav>
+      <div class="line">
+        <div class="title" aria-live="polite">
+          <div id="count"></div>
+          <h1></h1>
+          <p id="intro"></p>
+        </div>
+        <div class="choice" id="compare" role="group" aria-label="左侧参考">
+          <button id="beat">BeatAPI 参考</button><button id="current">TakoAPI 改造前</button>
+        </div>
+        <div class="choice" role="group" aria-label="右侧版本">
+          <button id="prototype">方案原型</button><button id="built">开发实拍</button>
+        </div>
+      </div>
+      <div class="grid">
+        <figure id="left">
+          <figcaption><span></span><a id="ref">在图册查看 ↗</a></figcaption>
+          <a target="_blank" rel="noopener"><img alt="" /></a>
+        </figure>
+        <figure id="right">
+          <figcaption><span></span><a id="try">进入原型 ↗</a></figcaption>
+          <a target="_blank" rel="noopener"><img alt="" /></a>
+        </figure>
+      </div>
+      <section class="notes" aria-label="设计决策">
+        <div>
+          <h2 data-num="01">从参考中采用</h2>
+          <p></p>
+        </div>
+        <div>
+          <h2 data-num="02">为 TakoAPI 保留</h2>
+          <p></p>
+        </div>
+        <div>
+          <h2 data-num="03">上线前确认</h2>
+          <p></p>
+        </div>
+      </section>
+      <footer>
+        <button id="prev">← 上一项</button
+        ><small>点击查看大图　·　方向键切换主题　·　工程图使用隔离测试数据，调试结果来自本机模型</small
+        ><button id="next">下一项 →</button>
+      </footer>
+      <noscript>本地评审页需要启用 JavaScript。可直接查看同目录中的设计文档和截图。</noscript>
+    </main>
+    <script>
+      'use strict';
+      const topics = [
+        [
+          '首页',
+          '先让人知道如何发出第一次请求',
+          '首屏可复制接入地址、免费试调或浏览目录。已有密钥和编程助手的用户也能直接接入。',
+          'desktop/p001',
+          't001',
+          'home',
+          'home',
+          '居中的单句定位、可复制入口和一主一次两个行动。',
+          '章鱼标志与紫色，站内搜索，原有市集和工具入口。',
+          '模型通过准入前使用过渡版文案，首页不使用虚构规模、价格或客户标志。',
+        ],
+        [
+          '过渡版',
+          '现有 Agent 网关可以先上线',
+          '先把已经能接入的托管服务讲清楚，模型供给单独验收。',
+          'states/s006',
+          't001',
+          'transition',
+          'transition',
+          '用一张网关路径图连接调用端和目标。',
+          'A2A、OpenAI 兼容接口和 MCP，保留已有 slug 的含义。',
+          '检查目录、文档、定价和统计，关闭模型后各处一致。',
+        ],
+        [
+          '目录',
+          '先分清能调用、要部署和要安装的对象',
+          '目录只显示有执行契约的服务，自托管项目与 Skills 有自己的入口。',
+          'desktop/p002',
+          't002',
+          'catalog',
+          'catalog',
+          '类别侧栏、局部检索、等高卡片和底部价格。',
+          '混合市集、已有筛选与排序、项目和技能各自的发现方式。',
+          '已停用目标不可执行。单价、协议、能力与详情页相同。',
+        ],
+        [
+          '详情',
+          '复制示例前，先确认目标和收款方',
+          '模型与托管 Agent 共享详情结构，接口 ID、协议和计费方式各自独立。',
+          'desktop/a025',
+          't020',
+          'detail',
+          'detail/swift',
+          '让调用方法、参数与代码在同一页出现。',
+          '现有 Agent 的协议、端点、技能声明、接入示例与互动。',
+          '公开示例只用环境变量。代码只允许选择当前目标支持的方法。',
+        ],
+        [
+          '估价',
+          '让费用随真实的计量单位变化',
+          '模型分输入和输出计量，托管 Agent 单独按次或显示上游支付。',
+          'desktop/p009',
+          null,
+          'pricing',
+          'pricing/swift',
+          '先设定工作量，再比较单次成本和月总额。',
+          '个人预付余额、免费首调、独立收款和既有支付条件。',
+          '保持报价修订和小数精度一致。演示算例应为每次 0.001200 美元。',
+        ],
+        [
+          '调试',
+          '从目标直接进入请求与响应',
+          '选定服务后保留目标。匿名用户使用样本，真实调用需要明确授权。',
+          'states/s041',
+          null,
+          'play200',
+          'play/swift',
+          '请求与响应就近显示，错误给出具体下一步。',
+          '免费首调保护与协议错误处理，保留请求 ID 回查线索。',
+          '默认不保存正文。失败与中断不静默重发，真实费用需提前确认。',
+        ],
+        [
+          '文档',
+          '示例、限制与错误在同一条路径',
+          '文档保留现有锚点。代码示例中的 ID 与选定目标保持一致。',
+          'states/s039',
+          't006',
+          'docs',
+          'docs',
+          '接口目录与代码语言切换，错误响应可直接查阅。',
+          '快速开始、认证、发现、网关、MCP、错误与限流。',
+          '旧锚点可直达，示例能在受控环境中运行。',
+        ],
+        [
+          '接入',
+          '编程助手也有独立接入路径',
+          '先按客户端选择安装方式，再验证工具发现与调用。',
+          'states/s054',
+          't007',
+          'install',
+          'install',
+          '按客户端和接入方式切换，提供鉴权恢复说明。',
+          '安装脚本、npx、插件、MCP、技能分发和卸载。',
+          '验证安装与卸载，不把密钥放入对话。只读发现和调用分别说明。',
+        ],
+        [
+          '概览',
+          '让第一次调用和日常排障共用入口',
+          '工作区围绕余额、用量与最近请求展开。参考中的账号与明细已遮挡。',
+          'console/c01',
+          null,
+          'console',
+          'console',
+          '持续可见的侧栏、数据摘要、近期记录和接入引导。',
+          '现有个人控制台、密钥、账单和支付返回路径。',
+          '没有团队权限模型时只展示个人工作区。取数失败必须有重试。',
+        ],
+        [
+          '用量',
+          '把图表中的变化追溯到具体请求',
+          '演示按目标分组，点击条形图即可查看相关的日志。',
+          'console/c03',
+          null,
+          'usage',
+          'usage',
+          '将用量与费用放在一起，分目标和请求下钻。',
+          '用户级聚合、14 个 UTC 日桶与原有计量口径。',
+          '计数、时间窗口、未完成任务和失败定义可解释，未知用量不能标作真实零值。',
+        ],
+        [
+          '日志',
+          '以请求 ID 连接状态和收费',
+          '明确一次请求的目标、响应状态、耗时和费用。',
+          'console/c04',
+          null,
+          'logs',
+          'logs',
+          '紧凑表头、过滤输入和逐行详情。',
+          '最近请求与账本关联，沿用原有 Agent 任务状态。',
+          '默认隐藏输入和输出内容，只允许查看本人授权范围内的请求。',
+        ],
+        [
+          '账单',
+          '一笔实扣可以回到一次调用',
+          '将充值、供应商收款与网关实扣分开。参考只用于分区与布局。',
+          'console/c06',
+          null,
+          'billing',
+          'billing',
+          '先看余额与金额，再看可用渠道、实入和历史。',
+          '现有渠道开关、手续费、在途意图、退款与对账。',
+          '不根据页面语言猜测支付权限，不用回跳参数直接增加余额。',
+        ],
+        [
+          '社区',
+          '原有市场继续有独立入口',
+          '智能体、开源项目、Skills、场景、发布和安装分别提供明确动作。',
+          'desktop/p039',
+          't003',
+          'market',
+          'market',
+          '围绕用户要完成的任务分组展示资源。',
+          '原筛选链接、收藏、榜单、安装与提交审核路径。',
+          '项目标明自托管，技能标明本地安装。原栏目从首页与菜单均可到达。',
+        ],
+        [
+          '移动端',
+          '小屏先保留地址和两条主要操作',
+          '收起宽屏菜单与次要修饰，保留可读文本、清楚的单位和连续的操作路径。',
+          'mobile/p001',
+          't025',
+          'home',
+          'home',
+          '紧凑页头、主副操作和移动菜单。',
+          'API 目录、接入工具、社区、语言与账户导航的完整层级。',
+          '在窄屏、放大、触摸和键盘模式检查折行、焦点和区域滚动。',
+          true,
+        ],
+        [
+          '免费试调',
+          '登录后把发送决定留给用户',
+          '用户先读服务说明、编辑消息，再决定只创建密钥，或在创建后立即免费试调。',
+          'console/c10',
+          null,
+          'trial',
+          'trial',
+          '把接入、密钥和验证串成简短的步骤，说明每一步会产生什么结果。',
+          '已有的免费首调资格、可编辑消息、免费保护头及独立创建密钥的路径。',
+          '访客回跳不触发调用。已有密钥可以复用。失败保留输入，不改投收费服务。',
+        ],
+        [
+          '移动概览',
+          '一屏读懂账户和最近一次调用',
+          '把金额、请求量和试调放在上方，数据不足时引导用户发出第一条请求。',
+          'console/c31',
+          null,
+          'console',
+          'console',
+          '窄屏下由多列摘要切换成纵向的名称与数值。',
+          '个人余额、平台实扣和完成状态分别计算，按请求 ID 进入明细。',
+          '确认第一屏能看到试调入口。取数失败应显示重试，不以零余额代替。',
+          true,
+        ],
+        [
+          '移动密钥',
+          '避免把常用操作藏在宽表格末端',
+          '一把密钥对应一张卡，保留可辨认的前缀、状态与撤销操作。原型中先创建一把演示密钥即可复现。',
+          'console/c33',
+          null,
+          'keyactive',
+          'keys',
+          '密钥区有独立管理入口，创建操作与列表相邻。',
+          '创建时一次性展示明文，随后只保留前缀。撤销前明确影响范围。',
+          '320 像素宽度下按钮可以折行。长名称、前缀和状态不能挤掉撤销按钮。',
+          true,
+        ],
+        [
+          '移动日志',
+          '失败时也要能找到对应账目',
+          '用带标签的请求卡片保留完整上下文。点击请求 ID 查看该笔费用与结果。',
+          'console/c35',
+          null,
+          'logs',
+          'logs',
+          '在结果上方集中放置筛选和恢复条件的入口。',
+          '请求 ID、目标、状态、耗时与费用。详情不回显请求正文或密钥。',
+          '搜索后每一行仍保留字段名。查询错误允许重试，重试查询不能重发付费请求。',
+          true,
+        ],
+      ];
+      const implementation = {
+        transition: 'agents-only', play200: 'inference', market: 'community', keyactive: 'keys',
+      };
+      const $ = (s) => document.querySelector(s);
+      let index = 0,
+        built = location.hash.endsWith('-app'),
+        useCurrent = false;
+      const tabs = topics.map((topic, i) => {
+        const b = document.createElement('button');
+        b.textContent = topic[0];
+        b.onclick = () => choose(i);
+        $('nav').append(b);
+        return b;
+      });
+      function choose(i) {
+        if (!topics[i]) return;
+        index = i;
+        const [name, title, intro, ref, old, preview, route, lesson, keep, verify, mobile = false] = topics[i];
+        const notes = [lesson, keep, verify];
+        if (!old) useCurrent = false;
+        $('#compare').hidden = !old;
+        $('#beat').setAttribute('aria-pressed', String(!useCurrent));
+        $('#current').setAttribute('aria-pressed', String(useCurrent));
+        $('#built').setAttribute('aria-pressed', String(built));
+        $('#prototype').setAttribute('aria-pressed', String(!built));
+        const src = useCurrent ? 'current/' + old : ref;
+        const key = src.split('/')[1],
+          folder = src.split('/')[0];
+        const id = folder === 'mobile' ? 'mobile-' + key : key;
+        document.title = 'TakoAPI · ' + name + '设计对照';
+        $('#count').textContent = String(i + 1).padStart(2, '0') + ' / ' + topics.length + '　·　' + name;
+        $('h1').textContent = title;
+        $('#intro').textContent = intro;
+        $('#left span').textContent =
+          (useCurrent ? 'TakoAPI 改造前' : folder === 'console' ? 'BeatAPI · 已脱敏' : 'BeatAPI 参考') +
+          '　' +
+          id.toUpperCase();
+        $('#right span').textContent = (built ? '开发实拍' : '方案原型') + '　/　' + name;
+        $('#ref').href = 'references/index.html#' + id;
+        $('#try').href = 'prototype/index.html#' + route;
+        const target = built ? 'implementation/' : 'previews/';
+        const asset = built ? (implementation[preview] ?? preview) : preview;
+        $('#right').classList.toggle('built', built);
+        for (const [side, path] of [
+          ['left', 'references/' + src + '.webp'],
+          ['right', target + (mobile ? 390 : 1440) + '-' + asset + '.webp'],
+        ]) {
+          const f = $('#' + side);
+          f.classList.toggle('mobile', mobile);
+          f.querySelector('img').alt = f.querySelector('span').textContent + '，' + title;
+          f.querySelector('img').src = path;
+          f.querySelector('figure>a').href = path;
+          f.querySelector('figure>a').scrollTop = 0;
+        }
+        document.querySelectorAll('.notes p').forEach((p, n) => (p.textContent = notes[n]));
+        $('#prev').disabled = !index;
+        $('#next').disabled = i === topics.length - 1;
+        tabs.forEach((b, n) => b.setAttribute('aria-pressed', String(n === index)));
+        if ($('nav').scrollWidth > $('nav').clientWidth)
+          tabs[index].scrollIntoView({ inline: 'nearest', block: 'nearest' });
+        history.replaceState(null, '', '#' + (i + 1) + (built ? '-app' : ''));
+      }
+      $('#built').onclick = () => {
+        built = true;
+        choose(index);
+      };
+      $('#prototype').onclick = () => {
+        built = false;
+        choose(index);
+      };
+      $('#beat').onclick = () => {
+        useCurrent = false;
+        choose(index);
+      };
+      $('#current').onclick = () => {
+        useCurrent = true;
+        choose(index);
+      };
+      $('#prev').onclick = () => choose(index - 1);
+      $('#next').onclick = () => choose(index + 1);
+      document.addEventListener('keydown', (e) => {
+        if (e.altKey || e.metaKey || e.ctrlKey) return;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          choose(index + (e.key === 'ArrowRight' ? 1 : -1));
+        }
+      });
+      const initialIndex = Number(location.hash.slice(1).replace(/-app$/, '')) - 1;
+      choose(topics[initialIndex] ? initialIndex : 0);
+    </script>
+  </body>
+</html>

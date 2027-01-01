@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import type { A2AVersion, PricingModel } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { runModel } from "@/lib/gateway/chat";
+import { readJson } from "@/lib/gateway/adapter";
 import { a2aAnswer, a2aRequest, a2aStream } from "@/lib/a2a";
 import { authenticateApiKey, gatewayRateLimit, newRpcId } from "@/lib/apikey";
+import { agentMeter,quoteChanged } from "@/lib/gateway/agent";
 import { checkRateLimit, rateLimitResponse } from "@/lib/ratelimit";
 import { logGatewayRejection } from "@/lib/gatewayLog";
 import {
@@ -39,7 +42,7 @@ const TIMEOUT_MS = 30_000;
 const STREAM_TIMEOUT_MS = 120_000;
 const ROUTE = "/v1/chat/completions";
 
-// Token counts are not measured anywhere in this gateway — A2A carries none, and the
+// Agent token counts are not measured here — A2A carries none, and the
 // upstream agent is free to be something other than an LLM. Reporting zeros keeps the
 // field SDKs and cost dashboards expect present without inventing numbers for it.
 const ZERO_USAGE = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } as const;
@@ -214,6 +217,7 @@ function parseEvent(raw: string): StreamEvent | null {
 const EVENT_BOUNDARY = /\r\n\r\n|\n\n|\r\r/;
 
 type GatewayContext = {
+  quote: ReturnType<typeof agentMeter>;
   slug: string;
   message: Record<string, unknown>;
   agent: {
@@ -251,12 +255,15 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), STREAM_TIMEOUT_MS);
   const meterBase = {
+    ...ctx.quote,
+    streaming: true,
     apiKeyId: ctx.apiKeyId,
     userId: ctx.userId,
     agentId: ctx.agent.id,
     protocol: "OPENAI_COMPAT" as const,
     holdId: ctx.holdId,
   };
+  const trace = { "X-Request-Id": meterBase.requestId };
 
   let upstream: Response;
   try {
@@ -275,7 +282,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       errorCode: "UPSTREAM_UNREACHABLE",
       billedUsd: 0,
     });
-    return openaiError("Agent unreachable", "upstream_error", 502);
+    return openaiError("Agent unreachable", "upstream_error", 502, { headers: trace });
   }
 
   const relayed = ctx.relay.response(upstream);
@@ -289,7 +296,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       errorCode: "UPSTREAM_PAYMENT_REQUIRED",
       billedUsd: 0,
     });
-    return upstreamPaymentError(ctx.slug, relayed);
+    return upstreamPaymentError(ctx.slug, { ...relayed, ...trace });
   }
 
   // An OpenAI client cannot read an error out of a stream it never gets, so a failed or
@@ -307,7 +314,8 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     return openaiError(
       upstream.ok ? "Agent did not return a stream" : "Agent returned an error",
       "upstream_error",
-      502
+      502,
+      { headers: trace }
     );
   }
 
@@ -328,7 +336,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       errorCode: "UPSTREAM_BAD_RESPONSE",
       billedUsd: 0,
     });
-    return openaiError("Agent did not return a stream", "upstream_error", 502);
+    return openaiError("Agent did not return a stream", "upstream_error", 502, { headers: trace });
   }
 
   const invocationId = await startInvocation({
@@ -476,6 +484,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     status: 200,
     headers: {
       ...relayed,
+      "X-Request-Id": invocationId ?? meterBase.requestId,
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
@@ -566,7 +575,8 @@ async function sendCompletion(ctx: GatewayContext): Promise<Response> {
     headers = paid.headers;
   } else {
     const billedUsd = billable ? computeBilledUsd(ctx.agent.pricingModel, ctx.agent.unitPriceUsd) : 0;
-    const meter = { ...call, billedUsd, holdId: ctx.holdId };
+    const meter = { ...call, billedUsd, holdId: ctx.holdId, ...ctx.quote };
+    headers = {...headers,"X-Request-Id":meter.requestId};
     if (billedUsd > 0) {
       await debitInvocation(meter);
     } else {
@@ -641,7 +651,21 @@ export async function POST(req: NextRequest) {
     return rateLimitResponse(rl.retryAfterMs);
   }
 
-  const raw = await req.json().catch(() => null);
+  let raw: unknown;
+  try {
+    raw = req.body ? await readJson(req.body, 4 * 1024 * 1024) : null;
+  } catch (err) {
+    if (err instanceof RangeError) return openaiError("Request too large", "invalid_request_error", 413);
+    raw = null;
+  }
+  const requested = obj(raw)?.model;
+  // Resolve historical exact slugs first, including unpublished records.
+  // Native requests use a strict schema before the A2A parser strips fields.
+  if (typeof requested === "string" && requested.startsWith("model:") &&
+    !await prisma.agent.findUnique({ where:{slug:requested}, select:{id:true} })) {
+    if (!keyRecord) return unauthenticated();
+    return runModel(req,raw,keyRecord);
+  }
   const parsed = chatCompletionSchema.safeParse(raw);
   // The agent is named in the body, so a keyless request without a readable one is not
   // asking for anything that has a price.
@@ -673,9 +697,13 @@ export async function POST(req: NextRequest) {
       pricingModel: true,
       unitPriceUsd: true,
       paymentMode: true,
+      healthStatus:true,
     },
   });
   const agent = row && asCharged(row);
+  if (row && quoteChanged(row,req.headers)) {
+    return openaiError("Refresh the current price before calling this agent.", "payment_error", 409,{code:"quote_changed"});
+  }
   const offer = agent && x402 && x402Offer(x402.config, agent, "chat");
   // One payment buys one answer that is either good or not charged. A stream is neither
   // until it is over, by which time the caller has it.
@@ -748,6 +776,7 @@ export async function POST(req: NextRequest) {
   }
 
   const ctx: GatewayContext = {
+    quote:agentMeter(agent),
     slug,
     // A2A requires a client-generated id on every Message; `kind` is its discriminator.
     message: { kind: "message", messageId: newRpcId(), role: "user", parts },

@@ -14,6 +14,8 @@ const url = process.env.TEST_DATABASE_URL;
 
 const state = vi.hoisted(() => ({ session: null as { user: { id: string; role: string } } | null }));
 vi.mock("@/lib/auth", () => ({ auth: async () => state.session }));
+// The gateway suite concurrently owns the expiring model reservations.
+vi.mock("@/lib/gateway/settlement", () => ({ sweepSettlements: async () => 0 }));
 vi.mock("@/lib/ratelimit", () => ({ checkRateLimit: async () => ({ ok: true }), rateLimitResponse: vi.fn() }));
 vi.mock("@/lib/requestLog", () => ({
   withRequestLog: (_req: unknown, _path: string, handler: (ctx: object) => unknown) => handler({}),

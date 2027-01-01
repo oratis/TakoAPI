@@ -29,7 +29,7 @@ export default function LocaleSwitcher({ className = "" }: { className?: string 
 
   function onSelect(next: string) {
     if (next === locale) return;
-    const search = typeof window !== "undefined" ? window.location.search : "";
+    const search = window.location.search + window.location.hash;
     startTransition(() => {
       router.replace(`${pathname}${search}`, { locale: next });
     });

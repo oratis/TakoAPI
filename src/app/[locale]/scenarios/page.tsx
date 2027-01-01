@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getScenarioCounts } from "@/lib/catalog";
+import { scenarioCoverage } from "@/lib/gateway/catalog";
 import { SCENARIOS } from "@/lib/scenarios";
 import { absoluteUrl, SITE_NAME, localizedAlternates } from "@/lib/seo";
 import { localeOg } from "@/lib/locales";
@@ -66,7 +67,7 @@ function ScenarioTile({
         <span aria-hidden="true" className="text-xl">
           {emoji}
         </span>
-        <span className="text-sm font-semibold text-gray-900 group-hover:text-purple-600">{label}</span>
+        <span className="min-w-0 hyphens-auto wrap-anywhere text-sm font-semibold text-gray-900 group-hover:text-purple-600">{label}</span>
       </div>
       <p className="text-xs text-gray-600 mt-1.5">{countLabel}</p>
       {sharePercent !== undefined && (
@@ -87,9 +88,12 @@ export default async function ScenariosIndexPage({ params }: { params: Promise<{
   setRequestLocale(locale);
   const t = await getTranslations("ScenarioPage");
   const tScenario = await getTranslations("Scenarios");
-  const tAgents = await getTranslations("Agents");
-
-  const counts = await getScenarioCounts();
+  const home = await getTranslations("Home");
+  const [counts, coverage] = await Promise.all([getScenarioCounts(), scenarioCoverage().catch(() => null)]);
+  const countLabel = (slug: string, count: number) => [
+    t("resources", { count }),
+    coverage && home("callableNow", { count: coverage.counts.get(slug) ?? 0 }),
+  ].filter(Boolean).join(" · ");
 
   // Ordered by size rather than by taxonomy order: the 1,100-agent scenario and
   // the 4-agent one were indistinguishable in the old grid. `sort` is stable, so
@@ -110,14 +114,14 @@ export default async function ScenariosIndexPage({ params }: { params: Promise<{
         <section className="mt-8">
           <h2 className="text-lg font-semibold text-gray-900">{t("indexPopularHeading")}</h2>
           <p className="text-sm text-gray-600 mt-1 mb-4 max-w-2xl">{t("indexPopularHint")}</p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {populated.map(({ scenario, count }) => (
               <ScenarioTile
                 key={scenario.slug}
                 href={`/scenarios/${scenario.slug}`}
                 emoji={scenario.emoji}
                 label={tScenario(scenario.slug)}
-                countLabel={tAgents("count", { count })}
+                countLabel={countLabel(scenario.slug, count)}
                 // `largest` is this list's own head, so it is never 0 here.
                 sharePercent={Math.max(3, Math.round((count / largest) * 100))}
               />
@@ -130,14 +134,14 @@ export default async function ScenariosIndexPage({ params }: { params: Promise<{
         <section className="mt-12 border-t border-gray-200 pt-8">
           <h2 className="text-lg font-semibold text-gray-900">{t("indexSparseHeading")}</h2>
           <p className="text-sm text-gray-600 mt-1 mb-4 max-w-2xl">{t("indexSparseHint")}</p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
             {sparse.map(({ scenario, count }) => (
               <ScenarioTile
                 key={scenario.slug}
                 href={`/scenarios/${scenario.slug}`}
                 emoji={scenario.emoji}
                 label={tScenario(scenario.slug)}
-                countLabel={tAgents("count", { count })}
+                countLabel={countLabel(scenario.slug, count)}
               />
             ))}
           </div>

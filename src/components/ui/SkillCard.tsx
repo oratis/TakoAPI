@@ -5,6 +5,11 @@ import { Heart, ExternalLink, Terminal, Download } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { Skill } from "@/lib/types";
 
+type SkillSummary = Pick<Skill,
+  "name" | "slug" | "author" | "downloads" | "likesCount" | "brief" | "description" |
+  "category" | "installCmd" | "githubUrl" | "clawSkillsUrl"
+>;
+
 function formatNumber(n: number): string {
   if (n >= 1000000) return (n / 1000000).toFixed(1) + "M";
   if (n >= 1000) return (n / 1000).toFixed(1) + "k";
@@ -15,7 +20,7 @@ export default function SkillCard({
   skill,
   showDownloads = false,
 }: {
-  skill: Skill;
+  skill: SkillSummary;
   showDownloads?: boolean;
 }) {
   const t = useTranslations("Components");

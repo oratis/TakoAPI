@@ -1,12 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-// Unit tests only. There is no database in CI, so every test must stay pure — units that
-// touch Postgres mock "@/lib/prisma" instead. The exception is `*.db.test.ts`, which skips
-// itself unless TEST_DATABASE_URL points at a scratch database with the schema applied. That is
-// also why the environment is "node" and no Next/React runtime is loaded: these
-// tests cover src/lib logic (billing maths, SSRF guards, classification, URL
-// safety), not rendering.
+// Unit tests mock Prisma. The *.db.test.ts suites use an isolated Postgres
+// database in CI and skip locally when TEST_DATABASE_URL is absent.
+// Gateway client tests use a loopback server without a live provider.
 export default defineConfig({
   resolve: {
     // Mirrors the "@/*" -> "./src/*" path mapping in tsconfig.json.

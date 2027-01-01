@@ -2,14 +2,23 @@ import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { OPERATOR } from "@/lib/legal";
 import { SITE_URL } from "@/lib/seo";
+import { Tako } from "@/components/gateway/logo";
+import { playgroundEnabled } from "@/lib/gateway/registry";
 
 export default async function Footer() {
   const t = await getTranslations("Footer");
+  const g = await getTranslations("Gateway");
+  const h = await getTranslations("Header");
   const tLegal = await getTranslations("Legal");
   const year = String(new Date().getFullYear());
 
   const platform = [
+    { href: "/catalog", label: g("catalog") },
+    ...(playgroundEnabled() ? [{ href: "/playground", label: g("playground") }] : []),
+    { href: "/pricing", label: g("pricing") },
+    { href: "/community", label: g("community") },
     { href: "/agents", label: t("browseAgents") },
+    { href: "/agents?kind=PROJECT", label: h("projects") },
     { href: "/scenarios", label: t("scenarios") },
     { href: "/skills", label: t("browseSkills") },
     { href: "/install", label: t("installInAgent") },
@@ -17,6 +26,9 @@ export default async function Footer() {
     { href: "/dashboard", label: t("developerDashboard") },
   ];
   const resources = [
+    { href: "/openclaw", label: g("openclaw"), external: false },
+    { href: "/submit", label: (await getTranslations("Submit"))("submitSkill"), external: false },
+    { href: "/trending", label: (await getTranslations("Trending"))("title"), external: false },
     { href: "/docs", label: t("docs"), external: false },
     { href: "/blog", label: t("blog"), external: false },
     { href: "/badge", label: t("badge"), external: false },
@@ -38,11 +50,9 @@ export default async function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           <div className="col-span-1 md:col-span-2">
-            <Link href="/" className="flex items-center gap-2 mb-3">
-              <span className="text-2xl" aria-hidden>🐙</span>
-              <span className="text-lg font-bold bg-gradient-to-r from-purple-600 to-blue-500 bg-clip-text text-transparent">
-                TakoAPI
-              </span>
+            <Link href="/" className="site-brand mb-3">
+              <Tako />
+              TakoAPI
             </Link>
             <p className="text-sm text-gray-600 max-w-sm">{t("tagline")}</p>
             <p className="text-xs text-gray-600 mt-4">
@@ -68,7 +78,12 @@ export default async function Footer() {
               {resources.map((l) =>
                 l.external ? (
                   <li key={l.href}>
-                    <a href={l.href} target="_blank" rel="noopener" className="text-sm text-gray-600 hover:text-gray-900">
+                    <a
+                      href={l.href}
+                      target="_blank"
+                      rel="noopener"
+                      className="text-sm text-gray-600 hover:text-gray-900"
+                    >
                       {l.label}
                     </a>
                   </li>

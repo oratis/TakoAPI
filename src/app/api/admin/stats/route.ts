@@ -58,7 +58,13 @@ export async function GET(req: NextRequest) {
       }),
       prisma.agent.count({ where: { kind: "HOSTED" } }),
       prisma.agent.count({ where: { kind: "PROJECT" } }),
-      prisma.invocation.count({ where: { createdAt: { gte: since } } }),
+      prisma.invocation.count({
+        where: {
+          createdAt: { gte: since },
+          OR: [{ unitsBilled: null }, { unitsBilled: { not: 0 } }],
+          settlement: { isNot: { state: "DECLINED" } },
+        },
+      }),
       prisma.invocation.aggregate({
         _sum: { billedUsd: true },
         where: { createdAt: { gte: since } },

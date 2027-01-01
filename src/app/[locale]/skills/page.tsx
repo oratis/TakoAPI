@@ -265,7 +265,7 @@ export default async function SkillsPage({
           name="q"
           defaultValue={q ?? ""}
           placeholder={t("searchPlaceholder")}
-          className="flex-1 rounded-full border border-gray-300 px-4 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-200"
+          className="min-w-0 flex-1 rounded-full border border-gray-300 px-4 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-200"
         />
         <button
           type="submit"

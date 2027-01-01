@@ -7,7 +7,15 @@ import { Link, usePathname } from "@/i18n/navigation";
 
 // Shared "please sign in" placeholder for gated pages. The link carries the page
 // the visitor was on, so signing in returns them here instead of the home page.
-export function SignInPrompt({ title, description }: { title: string; description: string }) {
+export function SignInPrompt({
+  title,
+  description,
+  backTo,
+}: {
+  title: string;
+  description: string;
+  backTo?: string;
+}) {
   const t = useTranslations("Auth");
   const pathname = usePathname();
   const dashboard = pathname === "/dashboard";
@@ -28,7 +36,7 @@ export function SignInPrompt({ title, description }: { title: string; descriptio
           </Link>
         )}
         <Link
-          href={{ pathname: "/auth/signin", query: { callbackUrl: pathname } }}
+          href={{ pathname: "/auth/signin", query: { callbackUrl: backTo ?? pathname } }}
           className={`${button} ${dashboard ? "border border-gray-300 text-gray-700 hover:bg-gray-50" : primary}`}
         >
           {t("signIn")}

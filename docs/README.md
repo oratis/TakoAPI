@@ -2,11 +2,17 @@
 
 项目工程计划与技术文档索引。
 
-## 🚀 新方向（设计中）：One API to access all agents
+## AI Gateway 设计与实施 · 2026-12-31
 
-把 TakoAPI 从「OpenClaw Skills Marketplace」升级为「**agent 市集 + 统一调用 API**」的转型设计轨道，见 **[agent-marketplace/](agent-marketplace/README.md)**（调研 + 方案，**尚未动手实现**，等用户拍板 [待决策清单](agent-marketplace/06-open-questions.md)）。
+**[工程实施与运行手册](ai-gateway/06-implementation.md)** 涵盖文本模型中转、Cuddler 路由与凭据绑定、报价发布、迁移、灰度和验收。模型默认关闭。原 Agent 市集、开源项目、Skills、场景、安装和发布保留独立栏目。
 
-下面 00–03 是**现有 skills 业务**的工程文档（均已上线），与新方向并行。
+- [设计总览](ai-gateway/README.md) · [产品与导航](ai-gateway/01-product.md) · [界面规格](ai-gateway/02-interface.md) · [现有能力保留矩阵](ai-gateway/03-continuity.md)
+- [网关与计费契约](ai-gateway/04-gateway.md) · [分期与验收](ai-gateway/05-delivery.md)
+- [18 项实拍对照](ai-gateway/review.html#1-app) · [26 组工程实拍](ai-gateway/06-implementation.md#6-工程实拍) · [BeatAPI 截图与设计对照](ai-gateway/references/README.md) · [本地交互原型](ai-gateway/prototype/index.html) · [真实模型中转](ai-gateway/implementation/1440-inference.webp)
+
+## 既有 Agent 市集与 Skills
+
+[Agent 市集与统一调用方案](agent-marketplace/README.md)记录从 Skills 市场扩展到 Agent 市集的设计过程。[工程交接](agent-marketplace/HANDOFF.md)记录后续实施和部署。下面 00–03 及各期路线图保留当时的记录，当前覆盖范围请对照[路由清单](ai-gateway/03a-routes.md)与代码。
 
 ---
 
