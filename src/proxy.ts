@@ -27,13 +27,13 @@ export default function proxy(req: NextRequest) {
   const alias = /^\/(?:([a-z]{2})\/)?(login|register|account)\/?$/.exec(req.nextUrl.pathname);
   if (alias && (!alias[1] || (routing.locales as readonly string[]).includes(alias[1]))) {
     const [, locale, page] = alias;
-    const url = req.nextUrl.clone();
     const prefix = locale && locale !== routing.defaultLocale ? "/" + locale : "";
-    url.pathname =
-      prefix + (page === "login" ? "/auth/signin" : page === "register" ? "/auth/signup" : "/profile");
-    const back =
-      url.searchParams.get("callbackUrl") ?? url.searchParams.get("next") ?? url.searchParams.get("returnTo");
-    url.search = "";
+    // The standalone server can see the container's loopback origin here.
+    // Use the configured public origin, never a forwarded host from the caller.
+    const path = page === "login" ? "/auth/signin" : page === "register" ? "/auth/signup" : "/profile";
+    const url = new URL(prefix + path, process.env.AUTH_URL || process.env.NEXTAUTH_URL || req.url);
+    const params = req.nextUrl.searchParams;
+    const back = params.get("callbackUrl") ?? params.get("next") ?? params.get("returnTo");
     if (back && page !== "account") url.searchParams.set("callbackUrl", safeCallbackUrl(back));
     return NextResponse.redirect(url);
   }

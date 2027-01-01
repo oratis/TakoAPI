@@ -63,6 +63,7 @@ export function isBillableOutcome(outcome: {
 
 export type MeterInput = {
   requestId?: string;
+  streaming?: boolean;
   source?: string;
   collector?: string;
   priceRef?: string;
@@ -143,6 +144,7 @@ async function writeInvocation(input: MeterInput, x402?: X402Outcome): Promise<v
     const inv = await tx.invocation.create({
       data: {
         ...(input.requestId && { id: input.requestId }),
+        streaming: input.streaming,
         source: input.source,
         collector: x402 ? "x402" : input.collector,
         priceRef: input.priceRef,
@@ -337,7 +339,7 @@ export async function settleInvocation(
   invocationId: string | null,
   input: MeterInput
 ): Promise<void> {
-  if (!invocationId) return debitInvocation(input);
+  if (!invocationId) return debitInvocation({ ...input, streaming: true });
   const billedUsd = input.billedUsd ?? 0;
   try {
     await prisma.$transaction(async (tx) => {

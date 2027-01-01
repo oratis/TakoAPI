@@ -185,12 +185,14 @@ export async function agentStream(req: NextRequest, slug: string, grant?: Sessio
 
   const meterBase = {
     ...agentMeter(agent,grant),
+    streaming: true,
     apiKeyId: keyRecord.id,
     userId: keyRecord.userId,
     agentId: agent.id,
     protocol: "A2A" as const,
     holdId: credit.holdId,
   };
+  const trace = { "X-Request-Id": meterBase.requestId };
 
   let upstream: Response;
   try {
@@ -209,7 +211,7 @@ export async function agentStream(req: NextRequest, slug: string, grant?: Sessio
       errorCode: "UPSTREAM_UNREACHABLE",
       billedUsd: 0,
     });
-    return Response.json({ error: "Agent unreachable" }, { status: 502 });
+    return Response.json({ error: "Agent unreachable" }, { status: 502, headers: trace });
   }
 
   const relayed = relay.response(upstream);
@@ -223,7 +225,7 @@ export async function agentStream(req: NextRequest, slug: string, grant?: Sessio
       errorCode: "UPSTREAM_PAYMENT_REQUIRED",
       billedUsd: 0,
     });
-    return Response.json(terms, { status: 402, headers: relayed });
+    return Response.json(terms, { status: 402, headers: { ...relayed, ...trace } });
   }
 
   // Upstream answered but there is nothing to stream — record the failure and bill
@@ -238,7 +240,7 @@ export async function agentStream(req: NextRequest, slug: string, grant?: Sessio
       errorCode: "NO_STREAM_BODY",
       billedUsd: 0,
     });
-    return Response.json({ error: "Agent did not return a stream" }, { status: 502 });
+    return Response.json({ error: "Agent did not return a stream" }, { status: 502, headers: trace });
   }
 
   // An agent that does not implement `message/stream` answers HTTP 200 with a plain
@@ -257,7 +259,7 @@ export async function agentStream(req: NextRequest, slug: string, grant?: Sessio
       errorCode: "UPSTREAM_BAD_RESPONSE",
       billedUsd: 0,
     });
-    return Response.json({ error: "Agent did not return a stream" }, { status: 502 });
+    return Response.json({ error: "Agent did not return a stream" }, { status: 502, headers: trace });
   }
 
   // Open the invocation now, unpriced, so a stream that dies mid-flight still counts
@@ -364,7 +366,7 @@ export async function agentStream(req: NextRequest, slug: string, grant?: Sessio
     status: upstream.status,
     headers: {
       ...relayed,
-      ...(invocationId && {"X-Request-Id":invocationId}),
+      "X-Request-Id": invocationId ?? meterBase.requestId,
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",

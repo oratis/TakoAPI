@@ -256,12 +256,14 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
   const timer = setTimeout(() => abort.abort(), STREAM_TIMEOUT_MS);
   const meterBase = {
     ...ctx.quote,
+    streaming: true,
     apiKeyId: ctx.apiKeyId,
     userId: ctx.userId,
     agentId: ctx.agent.id,
     protocol: "OPENAI_COMPAT" as const,
     holdId: ctx.holdId,
   };
+  const trace = { "X-Request-Id": meterBase.requestId };
 
   let upstream: Response;
   try {
@@ -280,7 +282,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       errorCode: "UPSTREAM_UNREACHABLE",
       billedUsd: 0,
     });
-    return openaiError("Agent unreachable", "upstream_error", 502);
+    return openaiError("Agent unreachable", "upstream_error", 502, { headers: trace });
   }
 
   const relayed = ctx.relay.response(upstream);
@@ -294,7 +296,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       errorCode: "UPSTREAM_PAYMENT_REQUIRED",
       billedUsd: 0,
     });
-    return upstreamPaymentError(ctx.slug, relayed);
+    return upstreamPaymentError(ctx.slug, { ...relayed, ...trace });
   }
 
   // An OpenAI client cannot read an error out of a stream it never gets, so a failed or
@@ -312,7 +314,8 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     return openaiError(
       upstream.ok ? "Agent did not return a stream" : "Agent returned an error",
       "upstream_error",
-      502
+      502,
+      { headers: trace }
     );
   }
 
@@ -333,7 +336,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
       errorCode: "UPSTREAM_BAD_RESPONSE",
       billedUsd: 0,
     });
-    return openaiError("Agent did not return a stream", "upstream_error", 502);
+    return openaiError("Agent did not return a stream", "upstream_error", 502, { headers: trace });
   }
 
   const invocationId = await startInvocation({
@@ -481,7 +484,7 @@ async function streamCompletion(ctx: GatewayContext, includeUsage: boolean): Pro
     status: 200,
     headers: {
       ...relayed,
-      ...(invocationId && {"X-Request-Id":invocationId}),
+      "X-Request-Id": invocationId ?? meterBase.requestId,
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",

@@ -86,16 +86,20 @@ export function resolve(record: GatewayModel & { prices: Version[] }): ActiveMod
     price.version !== model.version ||
     price.effectiveAt.getTime() > now ||
     price.expiresAt.getTime() <= now ||
-    !boundProvider(price.route) ||
     process.env.TAKO_MODEL_EXECUTION !== "1"
   )
     return null;
+  const transport = boundProvider(price.route);
+  if (!transport) return null;
+  // A zero estimate is not proof that a regular OpenRouter model is free.
+  // Check the actual bound variant on discovery and again before admission.
   if (
-    (price.inputUsd.gt(0) ||
+    process.env.TAKO_MODEL_PAID !== "1" &&
+    ((transport.policy && !transport.model.endsWith(":free")) ||
+      price.inputUsd.gt(0) ||
       price.outputUsd.gt(0) ||
       price.route.inputCostUsd.gt(0) ||
-      price.route.outputCostUsd.gt(0)) &&
-    process.env.TAKO_MODEL_PAID !== "1"
+      price.route.outputCostUsd.gt(0))
   )
     return null;
   return {

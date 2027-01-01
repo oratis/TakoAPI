@@ -267,3 +267,20 @@ export async function sweepSettlements(userId?: string) {
     return rows.length;
   }, txLimits);
 }
+
+// Keep ledger links and dedupe tombstones. Only the supplier reference
+// and the body digest fall under the 90-day operational retention policy.
+export async function pruneGatewayMetadata() {
+  const before = new Date(Date.now() - 90 * 86_400_000);
+  const [attempts, requests] = await prisma.$transaction([
+    prisma.routeAttempt.updateMany({
+      where: { createdAt: { lt: before }, upstreamRef: { not: null } },
+      data: { upstreamRef: null },
+    }),
+    prisma.invocation.updateMany({
+      where: { createdAt: { lt: before }, fingerprint: { not: null } },
+      data: { fingerprint: null },
+    }),
+  ]);
+  return attempts.count + requests.count;
+}

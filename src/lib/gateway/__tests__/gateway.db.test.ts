@@ -7,6 +7,9 @@ const url = process.env.TEST_DATABASE_URL;
 const session = vi.hoisted(() => ({ id: "", role: "user" }));
 vi.mock("@/lib/auth", () => ({ auth: async () => (session.id ? { user: { ...session } } : null) }));
 vi.mock("next/cache", () => ({ unstable_cache: (load: unknown) => load }));
+vi.mock("@/lib/payments/reconcile", () => ({
+  reconcilePayments: vi.fn(async () => ({ topUps: {}, refunds: {} })),
+}));
 
 const tag = "qa-" + randomUUID();
 const model = `model:lab/${tag}`;
@@ -443,6 +446,55 @@ describe.skipIf(!url)("model gateway on an isolated Postgres", () => {
     }
   );
 
+  it("expires a reviewed call on the payment schedule and prunes only old operational metadata", async () => {
+    const { GET: payments } = await import("@/app/api/cron/payments/route");
+    const { POST: retention } = await import("@/app/api/cron/retention/route");
+    vi.stubEnv("CRON_SECRET", tag);
+    const cron = (name: string, authorized: boolean) =>
+      new NextRequest(endpoint + "/api/cron/" + name, {
+        headers: authorized ? { authorization: "Bearer " + tag } : {},
+      });
+    const headers = { "Idempotency-Key": randomUUID() };
+    upstream.mockResolvedValueOnce(
+      Response.json({ ...reply, usage: null }, { headers: { "x-request-id": "older-ref" } })
+    );
+    const id = (await send({}, headers)).headers.get("x-request-id")!;
+    const recent = (await send({}, { "Idempotency-Key": randomUUID() })).headers.get("x-request-id")!;
+    const old = new Date(Date.now() - 91 * 86_400_000);
+    await db.settlement.update({ where: { invocationId: id }, data: { deadline: old } });
+    await db.invocation.update({ where: { id }, data: { createdAt: old } });
+    await db.routeAttempt.updateMany({ where: { invocationId: id }, data: { createdAt: old } });
+    const load = (id: string) =>
+      db.invocation.findUniqueOrThrow({
+        where: { id },
+        include: { attempts: true, settlement: true },
+      });
+    expect((await payments(cron("payments", false))).status).toBe(401);
+    expect((await retention(cron("retention", false))).status).toBe(401);
+    expect(await load(id)).toMatchObject({
+      fingerprint: expect.any(String),
+      attempts: [{ upstreamRef: "older-ref" }],
+      settlement: { state: "REVIEW" },
+    });
+    expect(await (await payments(cron("payments", true))).json()).toMatchObject({ gatewayReleased: 1 });
+    expect(await (await retention(cron("retention", true))).json()).toMatchObject({ gatewayPruned: 2 });
+    expect(await load(id)).toMatchObject({
+      dedupeKey: expect.any(String),
+      fingerprint: null,
+      attempts: [{ upstreamRef: null }],
+      settlement: { state: "RELEASED" },
+    });
+    expect(await load(recent)).toMatchObject({
+      fingerprint: expect.any(String),
+      attempts: [{ upstreamRef: "upstream-reference" }],
+      settlement: { state: "SETTLED" },
+    });
+    expect((await send({}, headers)).status).toBe(409);
+    expect(upstream).toHaveBeenCalledTimes(2);
+    expect(await funds()).toEqual(charged);
+    expect(await settlement.pruneGatewayMetadata()).toBe(0);
+  });
+
   it("waits for the final usage record before terminating a stream", async () => {
     upstream.mockResolvedValueOnce(new Response(sse + "data: [DONE]\n\n"));
     const response = await send({ stream: true, stream_options: { include_usage: true } });
@@ -632,6 +684,48 @@ describe.skipIf(!url)("model gateway on an isolated Postgres", () => {
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(await funds()).toEqual(untouched);
   });
+  it("links failed Agent streams to a single unbilled log entry on both protocols", async () => {
+    const row = await db.agent.create({
+      data: {
+        slug: tag + "-sse",
+        kind: "HOSTED",
+        name: tag,
+        publisherId: admin,
+        description: "test",
+        endpointUrl: "https://agent.invalid",
+        status: "APPROVED",
+        healthStatus: "ok",
+        protocols: ["A2A"],
+        streaming: true,
+      },
+    });
+    const { agentQuote } = await import("../catalog");
+    upstream.mockRejectedValueOnce(new Error("unavailable")).mockResolvedValueOnce(Response.json({}));
+    const results = [
+      await play({
+        target: row.slug,
+        revision: agentQuote(row).revision,
+        cap: "0",
+        maxTokens: undefined,
+        stream: true,
+      }),
+      await send({ model: row.slug, stream: true }),
+    ];
+    for (const [index, response] of results.entries()) {
+      expect(response.status).toBe(502);
+      const id = response.headers.get("x-request-id");
+      expect(id).toBeTruthy();
+      expect(await records.requestDetail(userId, id!)).toMatchObject({
+        target: row.slug,
+        source: index ? "api" : "playground",
+        streaming: true,
+        outcome: "failed",
+        ledger: [],
+      });
+    }
+    expect(await db.invocation.count({ where: { agentId: row.id } })).toBe(2);
+    expect(await funds()).toEqual(untouched);
+  });
   it("serializes competing revisions and keeps older prices", async () => {
     const change = { ...config, expectedVersion: currentVersion, inputUsd: "0.80" };
     const outcomes = await Promise.all([publish(change, admin), publish(change, admin)]);
@@ -724,7 +818,37 @@ describe.skipIf(!url)("model gateway on an isolated Postgres", () => {
     expect(a.playground - b.playground).toBe(2);
     expect(JSON.stringify(after)).not.toContain(tag);
   });
+  it("keeps a regular OpenRouter ID out of free-only mode even with a zero quote and estimated cost", async () => {
+    const vendor = "vendor/regular";
+    vi.stubEnv("TAKO_CUDDLER_ROUTES", JSON.stringify({ [vendor]: { region: "global", provider: "vendor" } }));
+    vi.stubEnv("OPENROUTER_API_KEY", "test-only-router");
+    expect(
+      await publish(
+        {
+          ...config,
+          expectedVersion: currentVersion,
+          inputUsd: "0",
+          outputUsd: "0",
+          route: {
+            ...config.route,
+            alias: "CUDDLER",
+            region: "global",
+            upstreamModel: vendor,
+            inputCostUsd: "0",
+            outputCostUsd: "0",
+          },
+        },
+        admin
+      )
+    ).toMatchObject({ status: 200 });
+    vi.stubEnv("TAKO_MODEL_PAID", "0");
+    const { availableModels } = await import("../registry");
+    expect((await availableModels(userId)).some((x) => x.model.id === model)).toBe(false);
+    expect((await send()).status).toBe(404);
+    expect(upstream).not.toHaveBeenCalled();
+  });
   it("settles a free OpenRouter stream once when the usage trailer repeats the assistant stop", async () => {
+    vi.stubEnv("TAKO_MODEL_PAID", "0");
     const vendor = "z-ai/glm-5.3:free";
     vi.stubEnv("TAKO_CUDDLER_ROUTES", JSON.stringify({ [vendor]: { region: "global", provider: "decart/fp4" } }));
     vi.stubEnv("OPENROUTER_API_KEY", "test-only-router");
@@ -806,7 +930,10 @@ describe.skipIf(!url)("model gateway on an isolated Postgres", () => {
       )
     ).toMatchObject({ status: 200 });
     upstream.mockResolvedValueOnce(
-      Response.json({ ...reply, id: "gen-test", usage: { ...usage, cost: 0.00043215 } })
+      Response.json(
+        { ...reply, id: "gen-test", usage: { ...usage, cost: 0.00043215 } },
+        { headers: { "x-request-id": "edge-trace" } }
+      )
     );
     const response = await send({}, { "X-Tako-Max-USD": "0.0026", Cookie: "siteCookie=local-test" });
     expect(response.status).toBe(200);

@@ -72,7 +72,7 @@ npm run dev
 | `TAKO_PLAYGROUND=off` | 关闭调试入口和会话执行。旧网关协议保持原样。静态页中的导航随构建更新 |
 | `TAKO_MODELS=off / pilot / public` | 默认关闭。`pilot` 仅读取 `TAKO_MODEL_PILOT_USERS` 中以逗号分隔的内部用户 ID。密钥调用按密钥持有者判断 |
 | `TAKO_MODEL_EXECUTION=1` | 允许有效报价进入目录和调用。未配置或关闭时旧 Agent 可继续调用 |
-| `TAKO_MODEL_PAID=1` | 允许客户报价或配置的上游成本非零的模型。未设置时这类模型不会出现 |
+| `TAKO_MODEL_PAID=1` | 允许客户报价或配置的上游成本非零的模型。关闭时 OpenRouter 还必须绑定明确带 `:free` 的变体，普通 ID 即使误填全零价格也不可发现或执行 |
 | `TAKO_CUDDLER_ROUTES` | 精确匹配上游 ID、区域和提供方的 JSON 允许列表。读取失败或配置缺项时停用相关线路 |
 | `TAKO_PROVIDER_<ALIAS>_URL / _KEY / _REGION` | 独立部署使用完整 HTTPS 聊天端点、服务端密钥与区域，发布时选择对应大写别名。仅非生产环境允许本机 HTTP |
 | `CRON_SECRET` | 用于结算巡检。沿用现有后台任务的鉴权，凭据只放请求头 |
@@ -189,7 +189,7 @@ npm run check:relay -- --stream
 
 `Invocation.billedUsd` 为对客结算，`costUsd` 为按绑定费率和可信用量算出的上游成本估算，`RouteAttempt.reportedCostUsd` 单独保存 OpenRouter 回报的实际费用。未提供的费用留空。用供应商账单核对失败和取消请求的上游支出，尤其关注客户未扣款而上游已收费的情况。常规请求记录不存提示词、回答正文或完整密钥。
 
-运维端应定期调用 `POST /api/cron/gateway`。五分钟核对窗口从准入开始算，每批最多处理 50 个过期结算。若连续满批，检查积压并继续运行。同步清除 90 天以前的上游关联 ID 和正文指纹，保留去重标识与账本关联。本次只交付处理器，未在生产环境添加定时任务。
+五分钟核对窗口从准入开始算。复用[已有结算与保留任务](../06-cron-schedule.md)，每十分钟处理最多 50 个到期结算，每天清除 90 天以前的上游关联 ID 和正文指纹。保留去重标识与账本关联。需要立即补跑时，用现有运维凭据调用 `POST /api/cron/gateway`。若连续满批，检查积压并继续运行。
 
 ## 5. 验证、放行和回退
 
@@ -224,6 +224,13 @@ npm run check:relay -- --stream
 - **回执**　通过仅服务端可见的 `RouteAttempt.upstreamRef` 查询 [OpenRouter 生成记录](https://openrouter.ai/docs/api/api-reference/generations/get-request-&-usage-metadata-for-a-generation)，逐笔核对模型、提供方、完成状态、两项原生 token 数和 `total_cost`。普通请求发出 `stream=false`，收到 `application/json`，但此次上游记录的 `streamed` 也为真。复查客户端模式时以实际请求、响应类型和事件序列为准。
 - **计费**　两笔 Mistral 请求各限制输出 16 token。每百万输入和输出的测试报价分别为 $0.15 和 $0.60。上游原始费用共 **$0.000009**，保存在 `reportedCostUsd`。测试账本逐笔舍入到微美元，各借记一次，共 $0.000010。三次均为 `SETTLED`，无剩余冻结，六项对账零异常。
 - **限制**　GLM 普通请求遇到 429，另一提供方因区域限制返回 403。受拒的请求均释放预留，无借记，未放宽区域或数据策略。测试后已暂停试点模型并撤销临时网关密钥。CI 只重放脱敏样本，无需外部模型凭据。
+
+### 2027-01-01 上线前复核
+
+- **回归验证**　46 个测试文件共 970 项通过。使用部署域名和代理请求头复查三条登录相关别名，检查 180 组设计对照和 420 个公开页面视图。覆盖模型到期释放、90 天元数据清理、流式失败记录及误填零价的保护。
+- **免费线路**　固定 `recursive/flint-v1.1:free` 和 `recursive/bf16`，禁止改道和数据收集。普通请求 9 输入、29 输出，流式请求 9 输入、40 输出。两次均返回 `OK`，上游费用与平台结算均为零。重放同一请求没有再次调用上游。此处为隔离实测，实际可用性以生产目录和当前报价为准。
+- **费用保护**　对外仅开放已通过普通和流式验收的免费变体时，保持 `TAKO_MODEL_PAID=0`。核对 `GET /v1/models`、目录和实际可执行范围相符。遇到上游限流时遵守 `Retry-After`。禁止自动切换到收费端点。
+- **回查**　OpenRouter 响应正文里的生成 ID 优先于代理响应头里的跟踪 ID。Agent 流建立前就失败时也保存流式标记，在响应头中提供对应网关请求 ID。复查 [登录、注册与个人中心跳转](../../src/lib/__tests__/gateway-redirects.test.ts)时，应在代理后确认 `Location` 使用部署配置的站点域名。
 
 ### 在隔离环境复查
 

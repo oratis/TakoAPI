@@ -118,6 +118,7 @@ export async function runModel(req: Request, raw: unknown, key: Principal, sourc
   let usage: Counters | undefined;
   let firstByteMs: number | undefined;
   let upstreamRef: string | undefined;
+  let transportRef: string | undefined;
   let reportedCostUsd: number | undefined;
   // OpenRouter reports an actual USD charge independently of token rates.
   // Never conflate that cost with the user price or the estimated cost.
@@ -145,7 +146,9 @@ export async function runModel(req: Request, raw: unknown, key: Principal, sourc
       status: error?.status ?? 200,
       errorCode: error?.code,
       firstByteMs,
-      upstreamRef,
+      // The generation ID in the body is the receipt lookup key. A proxy
+      // can add an unrelated X-Request-Id before the first event arrives.
+      upstreamRef: upstreamRef ?? transportRef,
       reportedCostUsd,
       usage,
     }).catch(() => {
@@ -173,7 +176,7 @@ export async function runModel(req: Request, raw: unknown, key: Principal, sourc
       }),
     });
     const ref = response.headers.get("x-request-id");
-    if (ref && /^[a-zA-Z0-9._-]{1,128}$/.test(ref)) upstreamRef = ref;
+    if (ref && /^[a-zA-Z0-9._-]{1,128}$/.test(ref)) transportRef = ref;
     if (response.status !== 200 || !response.body) {
       await response.body?.cancel().catch(() => {});
       const failure = upstreamFailure(signal, response.status);
