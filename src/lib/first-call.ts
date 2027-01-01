@@ -1,17 +1,27 @@
+import type { AgentTarget, Target } from "@/lib/gateway/target";
+
 export type AgentChoice = {
   slug: string;
   name: string;
   securitySchemes?: Record<string, { type?: string } | null> | null;
 };
 
-// Only recommend an agent that is still in the healthy, free A2A list and
-// doesn't advertise a separate credential requirement. Keep all manual choices.
+// The catalog checks credential requirements when computing whether a target is runnable.
 export function starterAgent(agents: AgentChoice[]) {
   const candidates = agents.filter((agent) => {
     const schemes = Object.values(agent.securitySchemes ?? {});
     return !schemes.length || schemes.some((scheme) => scheme?.type === "none");
   });
   return candidates.find((agent) => agent.slug === "agentsearch") ?? candidates[0];
+}
+
+export function trialOptions(items: Target[], selected: string | null) {
+  const agents = items.filter(
+    (item): item is AgentTarget => item.kind === "agent" && item.runnable && item.price.unit === "free"
+  );
+  // Only an untouched form may pick a default. A vanished choice needs a new explicit selection.
+  const slug = selected ?? starterAgent(agents)?.slug;
+  return { agents, target: agents.find((agent) => agent.slug === slug) };
 }
 
 export function starterPrompt(slug: string) {
